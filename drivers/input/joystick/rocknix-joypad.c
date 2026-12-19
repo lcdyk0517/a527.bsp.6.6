@@ -16,6 +16,7 @@
 #include <linux/math.h>
 #include <linux/pwm.h>
 #include <linux/slab.h>
+#include <linux/string.h>
 #include "rocknix-joypad.h"
 
 /*----------------------------------------------------------------------------*/
@@ -103,6 +104,86 @@ struct joypad {
 	int bt_adc_deadzone;
 
 	struct mutex lock;
+
+	/* Mode key forwarded from the LRADC keyboard input */
+	bool mode_handler_registered;
+};
+
+
+
+/*----------------------------------------------------------------------------*/
+static bool joypad_mode_filter(struct input_handle *handle,
+			       unsigned int type, unsigned int code, int value)
+{
+	struct joypad *joypad = handle->private;
+
+	if (type != EV_KEY || code != KEY_HOME)
+		return false;
+
+	if (joypad && joypad->input) {
+		input_report_key(joypad->input, BTN_MODE, value);
+		input_sync(joypad->input);
+	}
+	return true;
+}
+
+static int joypad_mode_connect(struct input_handler *handler,
+			       struct input_dev *dev,
+			       const struct input_device_id *id)
+{
+	struct joypad *joypad = handler->private;
+	struct input_handle *handle;
+	int error;
+
+	if (!joypad || !dev->name || strcmp(dev->name, "sunxi-keyboard"))
+		return -ENODEV;
+	if (!test_bit(KEY_HOME, dev->keybit))
+		return -ENODEV;
+
+	handle = kzalloc(sizeof(*handle), GFP_KERNEL);
+	if (!handle)
+		return -ENOMEM;
+
+	handle->private = joypad;
+	handle->dev = dev;
+	handle->handler = handler;
+	handle->name = "rocknix-joypad-mode";
+
+	error = input_register_handle(handle);
+	if (error) {
+		kfree(handle);
+		return error;
+	}
+
+	error = input_open_device(handle);
+	if (error) {
+		input_unregister_handle(handle);
+		kfree(handle);
+		return error;
+	}
+
+	dev_info(joypad->dev, "mode key source: %s\n", dev->name);
+	return 0;
+}
+
+static void joypad_mode_disconnect(struct input_handle *handle)
+{
+	input_close_device(handle);
+	input_unregister_handle(handle);
+	kfree(handle);
+}
+
+static const struct input_device_id joypad_mode_ids[] = {
+	{ .driver_info = 1 },
+	{ },
+};
+
+static struct input_handler joypad_mode_handler = {
+	.filter = joypad_mode_filter,
+	.connect = joypad_mode_connect,
+	.disconnect = joypad_mode_disconnect,
+	.name = "rocknix-joypad-mode",
+	.id_table = joypad_mode_ids,
 };
 
 /*----------------------------------------------------------------------------*/
@@ -583,6 +664,7 @@ static int joypad_input_setup(struct device *dev, struct joypad *joypad)
 
 	/* GPIO key setup */
 	__set_bit(EV_KEY, input->evbit);
+	input_set_capability(input, EV_KEY, BTN_MODE);
 	for(nbtn = 0; nbtn < joypad->bt_gpio_count; nbtn++) {
 		struct bt_gpio *gpio = &joypad->gpios[nbtn];
 		if (gpio->report_type == EV_ABS)
@@ -706,7 +788,28 @@ static int joypad_probe(struct platform_device *pdev)
 		dev_err(dev, "input setup failed!(err = %d)\n", error);
 		return error;
 	}
+
+	joypad_mode_handler.private = joypad;
+	error = input_register_handler(&joypad_mode_handler);
+	if (error) {
+		dev_warn(dev, "mode key handler not registered: %d\n", error);
+	} else {
+		joypad->mode_handler_registered = true;
+	}
+
 	dev_info(dev, "probe success\n");
+	return 0;
+}
+
+/*----------------------------------------------------------------------------*/
+static int joypad_remove(struct platform_device *pdev)
+{
+	struct joypad *joypad = platform_get_drvdata(pdev);
+
+	if (joypad && joypad->mode_handler_registered) {
+		input_unregister_handler(&joypad_mode_handler);
+		joypad->mode_handler_registered = false;
+	}
 	return 0;
 }
 
@@ -721,6 +824,7 @@ MODULE_DEVICE_TABLE(of, joypad_of_match);
 /*----------------------------------------------------------------------------*/
 static struct platform_driver joypad_driver = {
 	.probe = joypad_probe,
+	.remove = joypad_remove,
 	.driver = {
 		.name = DRV_NAME,
 		.of_match_table = of_match_ptr(joypad_of_match),
