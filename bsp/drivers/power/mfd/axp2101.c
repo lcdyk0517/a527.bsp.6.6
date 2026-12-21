@@ -3542,8 +3542,15 @@ static void axp20x_power_off(void)
 	if (axp20x_pm_power_off->variant == AXP288_ID)
 		return;
 
-	regmap_write(axp20x_pm_power_off->regmap, AXP20X_OFF_CTRL,
-		     AXP20X_OFF);
+	if (axp20x_pm_power_off->variant == AXP2202_ID) {
+		regmap_write(axp20x_pm_power_off->regmap,
+			     AXP2202_EFUS_OP_CFG, 0);
+		regmap_update_bits(axp20x_pm_power_off->regmap,
+				   AXP2202_SOFT_PWROFF, BIT(0), BIT(0));
+	} else {
+		regmap_write(axp20x_pm_power_off->regmap, AXP20X_OFF_CTRL,
+			     AXP20X_OFF);
+	}
 
 	/* Give capacitors etc. time to drain to avoid kernel panic msg. */
 	msleep(500);
