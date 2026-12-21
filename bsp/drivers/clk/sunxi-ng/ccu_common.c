@@ -277,7 +277,7 @@ int sunxi_ccu_probe(struct device_node *node, void __iomem *reg,
 	*/
 	if (!probed) {
 		/* Do not use pr_*() or dev_*() here -- We want a clear message */
-		printk(KERN_EMERG "AW BSP version: %s\n", AW_BSP_VERSION);
+		printk(KERN_INFO "AW BSP version: %s\n", AW_BSP_VERSION);
 		probed = true;
 	}
 
