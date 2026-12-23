@@ -178,6 +178,11 @@ static int sunxi_ddr_clk_set_rate(struct clk_hw *hw, unsigned long drate,
 	return 0;
 }
 
+/* Without a firmware divider table there are no valid DFS IDs. */
+static const struct clk_ops sunxi_ddrclk_fixed_ops = {
+	.recalc_rate = sunxi_ddr_clk_recalc_rate,
+};
+
 const struct clk_ops sunxi_ddrclk_ops = {
 	.recalc_rate = sunxi_ddr_clk_recalc_rate,
 	.round_rate = sunxi_ddr_clk_round_rate,
@@ -283,7 +288,7 @@ static int ddr_clock_probe(struct platform_device *pdev)
 
 	ddrclk->hw.init = &init;
 	init.name = "sdram";
-	init.ops = &sunxi_ddrclk_ops;
+	init.ops = ddrclk->dram_div ? &sunxi_ddrclk_ops : &sunxi_ddrclk_fixed_ops;
 	init.parent_names = &parent_name;
 	init.num_parents = 1;
 	init.flags = CLK_SET_RATE_NO_REPARENT | CLK_GET_RATE_NOCACHE;

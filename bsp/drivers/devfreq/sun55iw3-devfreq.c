@@ -416,8 +416,10 @@ static int sunxi_dmc_target(struct device *dev,
 	target_rate = dev_pm_opp_get_freq(opp);
 	dmcfreq->rate = clk_get_rate(dmcfreq->dmc_clk);
 	DBG("target_rate:%ld, cur_rate:%ld\n", target_rate, dmcfreq->rate);
-	if (dmcfreq->rate == target_rate)
+	if (dmcfreq->rate == target_rate) {
+		dev_pm_opp_put(opp);
 		return 0;
+	}
 
 //	last_rate_tmp = dmcfreq->rate;
 //	start_time = ktime_get();
@@ -426,6 +428,7 @@ static int sunxi_dmc_target(struct device *dev,
 //	sunxi_ddrpmu_stop_hardware_counter(dmcfreq);
 //	rc = clk_set_rate(dmcfreq->dmc_clk, target_rate);
 	rc = dev_pm_opp_set_opp(dev, opp);
+	dev_pm_opp_put(opp);
 	if (rc)
 		goto out;
 
@@ -456,7 +459,7 @@ out:
 static int sunxi_get_event(struct sunxi_dmcfreq *dmcfreq,
 				  struct devfreq_event_data *edata)
 {
-	unsigned long rw_data = dmcfreq->rw_data, ddr_type = dmcfreq->dram_type &= DDR_TYPE_LPDDR4;
+	unsigned long rw_data = dmcfreq->rw_data, ddr_type = dmcfreq->dram_type & DDR_TYPE_LPDDR4;
 
 	/*
 	 * read/write: In byte
@@ -865,6 +868,22 @@ static const struct of_device_id sunxi_dmcfreq_match[] = {
 };
 MODULE_DEVICE_TABLE(of, sunxi_dmcfreq_match);
 
+/* Read the actual SDRAM clock even when boot firmware disabled DFS. */
+static ssize_t cur_freq_show(struct device *dev, struct device_attribute *attr,
+			     char *buf)
+{
+	struct sunxi_dmcfreq *dmc = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%lu\n", clk_get_rate(dmc->dmc_clk));
+}
+static DEVICE_ATTR_RO(cur_freq);
+
+static struct attribute *sunxi_fixed_dmc_attrs[] = {
+	&dev_attr_cur_freq.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(sunxi_fixed_dmc);
+
 static int sunxi_dmcfreq_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -883,26 +902,19 @@ static int sunxi_dmcfreq_probe(struct platform_device *pdev)
 	}
 
 	rc = of_property_read_u32(dram_np, "dram_para[30]", &tpr13);
-	if (rc) {
+	if (rc)
 		rc = of_property_read_u32(dram_np, "dram_para30", &tpr13);
-		if (rc) {
-			sunxi_err(&pdev->dev, "failed to find tpr13\n");
-			return -ENODEV;
-		}
-	}
-	if ((tpr13 & DEVFREQ_EN) == 0) {
-		sunxi_info(&pdev->dev, "disable devfreq\n");
-		return -ENODEV;
+	if (rc) {
+		of_node_put(dram_np);
+		return dev_err_probe(dev, rc, "missing tpr13\n");
 	}
 
 	rc = of_property_read_u32(dram_np, "dram_para[24]", &dram_div);
-	if (rc) {
+	if (rc)
 		rc = of_property_read_u32(dram_np, "dram_para24", &dram_div);
-		if (rc) {
-			sunxi_err(&pdev->dev, "failed to find dram_div\n");
-			return -ENODEV;
-		}
-	}
+	of_node_put(dram_np);
+	if (rc)
+		return dev_err_probe(dev, rc, "missing dram_div\n");
 
 	dmcfreq = devm_kzalloc(dev, sizeof(*dmcfreq), GFP_KERNEL);
 	if (!dmcfreq)
@@ -918,6 +930,14 @@ static int sunxi_dmcfreq_probe(struct platform_device *pdev)
 	if (IS_ERR(dmcfreq->dmc_clk)) {
 		sunxi_err(&pdev->dev, "devm_clk_get error!\n");
 		return PTR_ERR(dmcfreq->dmc_clk);
+	}
+
+	/* A zero divider table would turn all four OPPs into 4x the boot rate. */
+	if (!(tpr13 & DEVFREQ_EN) || !dram_div) {
+		platform_set_drvdata(pdev, dmcfreq);
+		dev_info(dev, "fixed SDRAM clock %lu Hz (tpr13=%#x, div=%#x)\n",
+			 clk_get_rate(dmcfreq->dmc_clk), tpr13, dram_div);
+		return devm_device_add_groups(dev, sunxi_fixed_dmc_groups);
 	}
 
 	dmcfreq->bus_clk = devm_clk_get(dev, "bus");
@@ -1090,7 +1110,7 @@ static int sunxi_dmcfreq_remove(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct sunxi_dmcfreq *dmcfreq = platform_get_drvdata(pdev);
 
-	if (dmcfreq == NULL)
+	if (!dmcfreq || !dmcfreq->devfreq)
 		return 0;
 
 	dev_pm_opp_of_remove_table(dev);
@@ -1104,6 +1124,9 @@ static __maybe_unused int sunxi_dmcfreq_suspend(struct device *dev)
 	struct dev_pm_opp *opp;
 	int ret = 0;
 
+	if (!dmcfreq || !dmcfreq->devfreq)
+		return 0;
+
 	opp = devfreq_recommended_opp(dev, &(dmcfreq->freq[3].freq), 0);
 	if (IS_ERR(opp)) {
 		sunxi_err(dev, "failed to get suspend freq\n");
@@ -1111,13 +1134,11 @@ static __maybe_unused int sunxi_dmcfreq_suspend(struct device *dev)
 	}
 
 	ret = dev_pm_opp_set_opp(dev, opp);
+	dev_pm_opp_put(opp);
 	if (ret) {
 		sunxi_err(dev, "failed to set suspend freq\n");
 		return ret;
 	}
-
-	if (dmcfreq == NULL)
-		return 0;
 
 	ret = devfreq_suspend_device(dmcfreq->devfreq);
 	if (ret < 0) {
@@ -1133,7 +1154,7 @@ static __maybe_unused int sunxi_dmcfreq_resume(struct device *dev)
 	struct sunxi_dmcfreq *dmcfreq = dev_get_drvdata(dev);
 	int ret = 0;
 
-	if (dmcfreq == NULL)
+	if (!dmcfreq || !dmcfreq->devfreq)
 		return 0;
 
 	sunxi_adjust_monitor_threshold(dmcfreq);
