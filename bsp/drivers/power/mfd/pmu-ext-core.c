@@ -36,6 +36,7 @@ static const char *const pmu_ext_model_names[] = {
 
 static struct mfd_cell axp1530_ext_cells[] = {
 	{ .name = "pmu-ext-regulator", },
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,ext-dcdc1",
 		.name = "reg-virt-consumer",
@@ -72,10 +73,12 @@ static struct mfd_cell axp1530_ext_cells[] = {
 		.platform_data = PMU_EXT_AXP1530_DLDO1,
 		.pdata_size = sizeof(PMU_EXT_AXP1530_DLDO1),
 	},
+#endif
 };
 
 static struct mfd_cell tcs4838_cells[] = {
 	{ .name = "pmu-ext-regulator", },
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,ext-dcdc0",
 		.name = "reg-virt-consumer",
@@ -92,10 +95,12 @@ static struct mfd_cell tcs4838_cells[] = {
 		.pdata_size = sizeof(PMU_EXT_DCDC1),
 
 	},
+#endif
 };
 
 static struct mfd_cell sy8827g_cells[] = {
 	{ .name = "pmu-ext-regulator", },
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,ext-dcdc0",
 		.name = "reg-virt-consumer",
@@ -112,6 +117,7 @@ static struct mfd_cell sy8827g_cells[] = {
 		.pdata_size = sizeof(PMU_EXT_DCDC1),
 
 	},
+#endif
 };
 
 #define PMU_EXT_AW37501 "ldo"
@@ -121,6 +127,7 @@ static struct mfd_cell aw37501_cells[] = {
 		.name = "aw37501-regulator",
 		.of_compatible = "ext,aw37501-regulator",
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,ext-ldo",
 		.name = "reg-virt-consumer",
@@ -129,6 +136,7 @@ static struct mfd_cell aw37501_cells[] = {
 		.pdata_size = sizeof(PMU_EXT_AW37501),
 
 	},
+#endif
 };
 
 #define PMU_EXT_OCP2131_AVDD "avdd"
@@ -138,6 +146,7 @@ static struct mfd_cell ocp2131_cells[] = {
 		.of_compatible = "ext,ocp2131-regulator",
 		.name = "ocp2131-regulator",
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,ext-avdd",
 		.name = "reg-virt-consumer",
@@ -152,6 +161,7 @@ static struct mfd_cell ocp2131_cells[] = {
 		.platform_data = PMU_EXT_OCP2131_AVEE,
 		.pdata_size = sizeof(PMU_EXT_OCP2131_AVEE),
 	},
+#endif
 };
 
 static struct mfd_cell sy8810_cells[] = {
@@ -159,6 +169,7 @@ static struct mfd_cell sy8810_cells[] = {
 		.of_compatible = "ext,sy8810-regulator",
 		.name = "sy8810-regulator",
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,ext-dcdc0",
 		.name = "reg-virt-consumer",
@@ -167,6 +178,7 @@ static struct mfd_cell sy8810_cells[] = {
 		.pdata_size = sizeof(PMU_EXT_DCDC0),
 
 	},
+#endif
 };
 
 /* For AXP323/AXP1530 */

@@ -1421,6 +1421,7 @@ static struct mfd_cell axp22x_cells[] = {
 		.num_resources	= ARRAY_SIZE(axp22x_gpio_resources),
 		.resources	= axp22x_gpio_resources,
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,dcdc1",
 		.name = "reg-virt-consumer",
@@ -1569,6 +1570,7 @@ static struct mfd_cell axp22x_cells[] = {
 		.pdata_size = sizeof(AXP22X_DRIVEVBUS),
 	},
 
+#endif
 };
 
 #define AXP152_DCDC1_NAME "dcdc1"
@@ -1601,6 +1603,7 @@ static struct mfd_cell axp152_cells[] = {
 		.name = "axp152-vbus",
 		.of_compatible = "x-powers,axp152-vbus",
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,dcdc1",
 		.name = "reg-virt-consumer",
@@ -1657,6 +1660,7 @@ static struct mfd_cell axp152_cells[] = {
 		.platform_data = AXP152_LDO0_NAME,
 		.pdata_size = sizeof(AXP152_LDO0_NAME),
 	},
+#endif
 };
 
 static struct resource axp288_adc_resources[] = {
@@ -2028,6 +2032,7 @@ static struct mfd_cell axp806_cells[] = {
 	{
 		.name = "axp2101-regulator",
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,dcdc1",
 		.name = "reg-virt-consumer",
@@ -2133,6 +2138,7 @@ static struct mfd_cell axp806_cells[] = {
 		.platform_data = AXP806_CLDO3_NAME,
 		.pdata_size = sizeof(AXP806_CLDO3_NAME),
 	},
+#endif
 };
 
 static struct mfd_cell axp809_cells[] = {
@@ -2191,6 +2197,7 @@ static struct mfd_cell axp2101_cells[] = {
 		.name = "axp2xx-watchdog",
 		.of_compatible = "x-powers,axp2xx-watchdog",
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,dcdc1",
 		.name = "reg-virt-consumer",
@@ -2286,6 +2293,7 @@ static struct mfd_cell axp2101_cells[] = {
 		.platform_data = AXP2101_DLDO2,
 		.pdata_size = sizeof(AXP2101_DLDO2),
 	},
+#endif
 };
 /***************************************/
 #define AXP15_DCDC1 "dcdc1"
@@ -2322,6 +2330,7 @@ static struct mfd_cell axp15_cells[] = {
 		.name = "axp15-power-supply",
 		.of_compatible = "x-powers,axp15-power-supply",
 	}, */
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,dcdc1",
 		.name = "reg-virt-consumer",
@@ -2417,6 +2426,7 @@ static struct mfd_cell axp15_cells[] = {
 		.platform_data = AXP15_DLDO2,
 		.pdata_size = sizeof(AXP15_DLDO2),
 	},
+#endif
 };
 /***************************************/
 #define AXP1530_DCDC1 "dcdc1"
@@ -2443,6 +2453,7 @@ static struct mfd_cell axp1530_cells[] = {
 		.name = "axp1530-regulator",
 		.of_compatible = "x-powers,axp1530-regulator",
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,dcdc1",
 		.name = "reg-virt-consumer",
@@ -2479,6 +2490,7 @@ static struct mfd_cell axp1530_cells[] = {
 		.platform_data = AXP1530_DLDO1,
 		.pdata_size = sizeof(AXP1530_DLDO1),
 	},
+#endif
 };
 /**************************************/
 #define AXP858_DCDC1 "dcdc1"
@@ -2524,6 +2536,7 @@ static struct mfd_cell axp858_cells[] = {
 		.name = "axp15-power-supply",
 		.of_compatible = "x-powers,axp15-power-supply",
 	}, */
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,dcdc1",
 		.name = "reg-virt-consumer",
@@ -2680,6 +2693,7 @@ static struct mfd_cell axp858_cells[] = {
 		.pdata_size = sizeof(AXP858_DC1SW),
 	},
 
+#endif
 };
 
 #define AXP803_DCDC1 "dcdc1"
@@ -2739,6 +2753,7 @@ static struct mfd_cell axp803_cells[] = {
 		.num_resources	= ARRAY_SIZE(axp803_usb_power_supply_resources),
 		.resources	= axp803_usb_power_supply_resources,
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,dcdc1",
 		.name = "reg-virt-consumer",
@@ -2907,6 +2922,7 @@ static struct mfd_cell axp803_cells[] = {
 		.platform_data = AXP803_DRIVEVBUS,
 		.pdata_size = sizeof(AXP803_DRIVEVBUS),
 	},
+#endif
 };
 
 #define AXP2202_DCDC1 "dcdc1"
@@ -2970,6 +2986,7 @@ static struct mfd_cell axp2202_cells[] = {
 		.resources = axp2202_cc_logic_resources,
 		.num_resources = ARRAY_SIZE(axp2202_cc_logic_resources),
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,dcdc1",
 		.name = "reg-virt-consumer",
@@ -3097,6 +3114,7 @@ static struct mfd_cell axp2202_cells[] = {
 		.platform_data = AXP2202_CPUSLDO,
 		.pdata_size = sizeof(AXP2202_CPUSLDO),
 	},
+#endif
 };
 
 /*----------------------*/
@@ -3159,6 +3177,7 @@ static struct mfd_cell axp8191_cells[] = {
 		.num_resources = ARRAY_SIZE(axp8191_temp_ctrl_resources),
 
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,dcdc1",
 		.name = "reg-virt-consumer",
@@ -3443,6 +3462,7 @@ static struct mfd_cell axp8191_cells[] = {
 		.platform_data = AXP8191_DC1SW2,
 		.pdata_size = sizeof(AXP8191_DC1SW2),
 	},
+#endif
 };
 
 #define AXP515_DRIVEVBUS "drivevbus"
@@ -3481,6 +3501,7 @@ static struct mfd_cell axp515_cells[] = {
 		.resources = axp515_cc_logic_resources,
 		.num_resources = ARRAY_SIZE(axp515_cc_logic_resources),
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,drivevbus",
 		.name = "reg-virt-consumer",
@@ -3488,6 +3509,7 @@ static struct mfd_cell axp515_cells[] = {
 		.platform_data = AXP515_DRIVEVBUS,
 		.pdata_size = sizeof(AXP515_DRIVEVBUS),
 	},
+#endif
 };
 
 #define AXP517_DRIVEVBUS "drivevbus"
@@ -3526,6 +3548,7 @@ static struct mfd_cell axp517_cells[] = {
 		.name = "axp517-acin",
 		.of_compatible = "x-powers,axp517-multi-charge-supply",
 	},
+#if IS_ENABLED(CONFIG_REGULATOR_VIRTUAL_CONSUMER)
 	{
 		.of_compatible = "xpower-vregulator,drivevbus",
 		.name = "reg-virt-consumer",
@@ -3533,6 +3556,7 @@ static struct mfd_cell axp517_cells[] = {
 		.platform_data = AXP517_DRIVEVBUS,
 		.pdata_size = sizeof(AXP517_DRIVEVBUS),
 	},
+#endif
 };
 
 /*----------------------*/
