@@ -62,6 +62,7 @@ void sunxi_mmc_rescan_card(unsigned id)
 		return;
 	}
 
+	WRITE_ONCE(sunxi_hosts[id]->wait_for_rescan, false);
 	mmc_detect_change(sunxi_hosts[id]->mmc, 0);
 }
 EXPORT_SYMBOL_GPL(sunxi_mmc_rescan_card);

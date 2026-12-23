@@ -560,6 +560,7 @@ struct sunxi_mmc_host {
 	u32 sunxi_samp_dl_cnt;
 	/* only use for MMC_CAP_NEEDS_POLL and SUNXI_DIS_KER_NAT_CD is on */
 	u32 present;
+	bool wait_for_rescan;
 	u32 voltage_switching;
 
 	bool perf_enable;

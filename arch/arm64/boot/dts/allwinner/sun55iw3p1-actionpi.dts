@@ -1232,6 +1232,8 @@
 };
 
 &sdc1 {
+	/* RTL8723DS requests a rescan after enabling WLAN power. */
+	allwinner,wait-for-rescan;
 	max-frequency = <0xc65d400>;
 	ctl-spec-caps = <1032>;
 	no-mmc;

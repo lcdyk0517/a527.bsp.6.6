@@ -3259,6 +3259,9 @@ static int sunxi_mmc_gpio_get_cd(struct mmc_host *mmc)
 	int gpio_val = 0;
 	struct sunxi_mmc_host *host = mmc_priv(mmc);
 
+	if (READ_ONCE(host->wait_for_rescan))
+		return 0;
+
 	if (!(mmc->caps & MMC_CAP_NEEDS_POLL)
 		|| !(host->ctl_spec_cap & SUNXI_DIS_KER_NAT_CD))
 		return mmc_gpio_get_cd(mmc);
@@ -4397,6 +4400,12 @@ static int sunxi_mmc_probe(struct platform_device *pdev)
 
 	spin_lock_init(&host->lock);
 	spin_lock_init(&host->read_lock);
+
+	/* Some SDIO modules are powered later by their platform driver. */
+	if (of_property_read_bool(pdev->dev.of_node, "allwinner,wait-for-rescan")) {
+		host->wait_for_rescan = true;
+		mmc->caps2 |= MMC_CAP2_NO_PRESCAN_POWERUP;
+	}
 
 	ret = sunxi_mmc_resource_request(host, pdev);
 	if (ret)
