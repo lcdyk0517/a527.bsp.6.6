@@ -4709,6 +4709,10 @@ int power_control_init(struct kbase_device *kbdev)
 	 * operating with a partial initialization of regulators.
 	 */
 	for (i = 0; i < BASE_MAX_NR_CLOCKS_REGULATORS; i++) {
+		/* On 6.x the OPP regulator name list is NULL-terminated. */
+		if (!regulator_names[i])
+			break;
+
 		kbdev->regulators[i] = regulator_get_optional(kbdev->dev,
 			regulator_names[i]);
 		if (IS_ERR(kbdev->regulators[i])) {

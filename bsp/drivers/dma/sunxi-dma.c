@@ -1104,7 +1104,7 @@ static struct dma_async_tx_descriptor *sun6i_dma_prep_dma_cyclic(
 	bool is_bmode, is_timeout;
 
 	if (!(sdev->cfg->has_timeout) || !(chan->private)) {
-		dev_err_once(chan2dev(chan), "The timeout func is not suportted or chan->private is NULL, timeout mode not used\n");
+		dev_dbg_once(chan2dev(chan), "Cyclic DMA without optional timeout mode\n");
 		is_bmode = false;
 		is_timeout = false;
 	} else {
