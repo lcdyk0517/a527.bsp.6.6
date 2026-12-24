@@ -1958,6 +1958,13 @@ static int g2d_probe(struct platform_device *pdev)
 	__g2d_info_t *info = NULL;
 
 	info = &para;
+#if IS_ENABLED(CONFIG_OF)
+	/* Some CCUs only expose the core and bus gates. */
+	info->mbus_clk = devm_clk_get_optional(&pdev->dev, "mbus_g2d");
+	if (IS_ERR(info->mbus_clk))
+		return dev_err_probe(&pdev->dev, PTR_ERR(info->mbus_clk),
+				     "failed to get mbus_g2d clock\n");
+#endif
 	info->dev = &pdev->dev;
 	dmabuf_dev = &pdev->dev;
 	dmabuf_dev->dma_mask = &sunxi_g2d_dma_mask;
@@ -2058,11 +2065,6 @@ static int g2d_probe(struct platform_device *pdev)
 	} else {
 		info->clk_parent = clk_get_parent(info->clk);
 		info->bus_clk = devm_clk_get(&pdev->dev, "bus");
-		info->mbus_clk = devm_clk_get(&pdev->dev, "mbus_g2d");
-		if (IS_ERR(info->mbus_clk)) {
-			G2D_INFO("mbus clock get failed\n");
-			info->mbus_clk = NULL;
-		}
 		info->reset = devm_reset_control_get(&pdev->dev, NULL);
 	}
 #endif

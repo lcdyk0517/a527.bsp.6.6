@@ -2014,7 +2014,7 @@ static int sunxi_pinctrl_gpio_get(struct gpio_chip *chip, unsigned offset)
 	u8 index = sunxi_data_offset(offset);
 	bool set_mux = pctl->desc->irq_read_needs_mux &&
 		gpiochip_line_is_irq(chip, offset);
-	u32 pin = offset + chip->base;
+	u32 pin = offset + pctl->desc->pin_base;
 	u32 val;
 
 	if (set_mux)
@@ -2853,7 +2853,7 @@ int sunxi_bsp_pinctrl_init_with_variant(struct platform_device *pdev,
 			    pctl->desc->pin_base;
 	pctl->chip->label = dev_name(&pdev->dev);
 	pctl->chip->parent = &pdev->dev;
-	pctl->chip->base = pctl->desc->pin_base;
+	pctl->chip->base = -1;
 
 	ret = of_clk_get_parent_count(node);
 	clk = devm_clk_get(&pdev->dev, ret == 1 ? NULL : "apb");

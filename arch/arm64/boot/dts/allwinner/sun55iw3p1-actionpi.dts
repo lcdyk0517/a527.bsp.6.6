@@ -865,6 +865,15 @@
 			wakeup_usb_out;
 			det_acin_supply = <&gpio_power_supply>;
 		};
+		/* AC detection uses gpio-supply and Type-C is handled by USB power. */
+		acin-power-supply {
+			compatible = "x-powers,axp2202-acin-power-supply";
+			status = "disabled";
+		};
+		cc-logic {
+			compatible = "x-powers,axp2202-cc-logic";
+			status = "disabled";
+		};
 		gpio_power_supply: gpio_power_supply {
 			compatible = "x-powers,gpio-supply";
 			det_usb_supply = <&usb_power_supply>;
@@ -1172,7 +1181,8 @@
 			compatible = "xpower-vregulator,drivevbus";
 			drivevbus-supply = <&reg_drivevbus>;
 		};
-		axp_gpio0: axp_gpio@0 {
+		axp_gpio0: gpio {
+			compatible = "x-powers,axp2202-gpio";
 			gpio-controller;
 			#size-cells = <0>;
 			#gpio-cells = <6>;
@@ -1189,7 +1199,13 @@
 	pinctrl-1 = <&nand0_pins_sleep>;
 };
 
+&wdt {
+	/* Prefer the SoC reset after returning from deep standby. */
+	allwinner,prefer-watchdog-reset;
+};
+
 &lradc {
+	filter-cnt = <3>;
 	status = "okay";
 	key_cnt = <3>;
 	key0 = <200 115>;
@@ -1214,6 +1230,7 @@
 };
 
 &sdc0 {
+	disable-wp;
 	max-frequency = <0x8f0d180>;
 	cd-gpios = <&pio PF 6 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
 	cd-used-24M;

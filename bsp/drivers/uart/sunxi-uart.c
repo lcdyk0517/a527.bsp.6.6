@@ -1661,11 +1661,9 @@ static int sw_uart_regulator_request(struct sw_uart_port *sw_uport, struct sw_ua
 	/* Consider "n***" as nocare. Support "none", "nocare", "null", "" etc. */
 	if ((pdata->regulator_id[0] == 'n') || (pdata->regulator_id[0] == 0)) {
 		/* if regulator_id not exist, use dt way to get regulator */
-		regu = regulator_get(dev, "uart");
-		if (IS_ERR(regu)) {
-			sunxi_warn(dev, "get regulator by dt way failed!\n");
-			return 0;
-		}
+		regu = regulator_get_optional(dev, "uart");
+		if (IS_ERR(regu))
+			return PTR_ERR(regu) == -ENODEV ? 0 : PTR_ERR(regu);
 		pdata->regulator = regu;
 		return 0;
 	}
@@ -1976,12 +1974,13 @@ static int sw_uart_request_resource(struct sw_uart_port *sw_uport, struct sw_uar
 		struct device *dev)
 {
 	struct uart_port *port = &sw_uport->port;
+	int ret;
+
 	SERIAL_DBG(port->dev, "get system resource(clk & IO)\n");
 
-	if (sw_uart_regulator_request(sw_uport, pdata, dev) < 0) {
-		sunxi_info(port->dev, "uart%d request regulator failed!\n", sw_uport->id);
-		return -ENXIO;
-	}
+	ret = sw_uart_regulator_request(sw_uport, pdata, dev);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to get uart supply\n");
 	sw_uart_regulator_enable(pdata);
 
 #if IS_ENABLED(CONFIG_SW_UART_DUMP_DATA)
@@ -2110,10 +2109,8 @@ static int sw_uart_probe(struct platform_device *pdev)
 
 	/* request system resource and init them */
 	ret = sw_uart_request_resource(sw_uport, pdev->dev.platform_data, &pdev->dev);
-	if (unlikely(ret)) {
-		sunxi_info(&pdev->dev, "uart%d error to get resource\n", pdev->id);
-		return -ENXIO;
-	}
+	if (ret)
+		return ret;
 
 
 #if IS_ENABLED(CONFIG_AW_IC_BOARD)

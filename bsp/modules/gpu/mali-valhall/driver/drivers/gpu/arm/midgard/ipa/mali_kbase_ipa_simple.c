@@ -27,6 +27,7 @@
 #include <linux/of.h>
 #include <linux/delay.h>
 #include <linux/kthread.h>
+#include <linux/freezer.h>
 
 #include "mali_kbase.h"
 #include "mali_kbase_defs.h"
@@ -151,7 +152,9 @@ static int poll_temperature(void *data)
 			(struct kbase_ipa_model_simple_data *) data;
 	int temp;
 
-	while (!kthread_should_stop()) {
+	/* The thermal provider is unavailable during device suspend/resume. */
+	set_freezable();
+	while (!kthread_freezable_should_stop(NULL)) {
 		struct thermal_zone_device *tz = READ_ONCE(model_data->gpu_tz);
 
 		if (tz) {

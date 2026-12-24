@@ -3666,8 +3666,7 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
 	struct device_node *np = pdev->dev.of_node;
 	int ret;
 	u32 caps_val = 0;
-	struct device_node *apk_np = of_find_node_by_name(NULL, "auto_print");
-	const char *apk_sta = NULL;
+	struct device_node *apk_np;
 
 	ret = of_property_read_u32(np, "ctl-spec-caps", &caps_val);
 	if (!ret) {
@@ -3894,15 +3893,16 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
 			 "could not get default pinstate,check if pin is needed\n");
 	}
 
-	if (apk_np
-		&& !of_property_read_string(apk_np, "status", &apk_sta)
-		&& !strcmp(apk_sta, "okay")) {
-		host->pins_uart_jtag = pinctrl_lookup_state(host->pinctrl,
-						"uart_jtag");
-		if (IS_ERR(host->pins_uart_jtag))
-			SM_WARN(&pdev->dev, "Cann't get uart0 pinstate,check if needed\n");
-	} else {
-		host->pins_uart_jtag = ERR_PTR(-ENODEV);
+	/* Only the removable slot may share pins with the debug console. */
+	host->pins_uart_jtag = ERR_PTR(-ENODEV);
+	if (of_property_match_string(np, "pinctrl-names", "uart_jtag") >= 0) {
+		apk_np = of_find_node_by_name(NULL, "auto_print");
+		if (of_device_is_available(apk_np)) {
+			host->pins_uart_jtag = pinctrl_lookup_state(host->pinctrl, "uart_jtag");
+			if (IS_ERR(host->pins_uart_jtag))
+				SM_WARN(&pdev->dev, "invalid uart_jtag pinstate\n");
+		}
+		of_node_put(apk_np);
 	}
 
 	host->pins_sleep = pinctrl_lookup_state(host->pinctrl,
@@ -3910,10 +3910,12 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
 	if (IS_ERR(host->pins_sleep))
 		SM_WARN(&pdev->dev, "Cann't get sleep pinstate,check if needed\n");
 
-	host->pins_bias_1v8 = pinctrl_lookup_state(host->pinctrl,
-				"mmc_1v8");
-	if (IS_ERR(host->pins_bias_1v8))
-		SM_WARN(&pdev->dev, "Cann't get pin bias hs pinstate,check if needed\n");
+	host->pins_bias_1v8 = ERR_PTR(-ENODEV);
+	if (of_property_match_string(np, "pinctrl-names", "mmc_1v8") >= 0) {
+		host->pins_bias_1v8 = pinctrl_lookup_state(host->pinctrl, "mmc_1v8");
+		if (IS_ERR(host->pins_bias_1v8))
+			SM_WARN(&pdev->dev, "invalid mmc_1v8 pinstate\n");
+	}
 
 	host->reg_base = devm_ioremap_resource(&pdev->dev,
 					       platform_get_resource(pdev,

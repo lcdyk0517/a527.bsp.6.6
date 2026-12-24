@@ -529,12 +529,6 @@ static int sunxi_ohci_hcd_suspend(struct device *dev)
 		return 0;
 	}
 
-	hcd = dev_get_drvdata(dev);
-	if (hcd == NULL) {
-		DMSG_ERR("ERR: hcd is null\n");
-		return 0;
-	}
-
 	sunxi_ohci = dev->platform_data;
 	if (sunxi_ohci == NULL) {
 		DMSG_ERR("ERR: sunxi_ohci is null\n");
@@ -547,9 +541,13 @@ static int sunxi_ohci_hcd_suspend(struct device *dev)
 		return -1;
 	}
 
-	if (sunxi_ohci->probe == 0) {
-		DMSG_INFO("[%s]: is disable, can not suspend\n",
-			sunxi_ohci->hci_name);
+	/* OTG leaves the host controller unregistered in device mode. */
+	if (!sunxi_ohci->probe)
+		return 0;
+
+	hcd = dev_get_drvdata(dev);
+	if (hcd == NULL) {
+		DMSG_ERR("ERR: hcd is null\n");
 		return 0;
 	}
 
@@ -643,21 +641,19 @@ static int sunxi_ohci_hcd_resume(struct device *dev)
 		return 0;
 	}
 
-	hcd = dev_get_drvdata(dev);
-	if (hcd == NULL) {
-		DMSG_ERR("ERR: hcd is null\n");
-		return 0;
-	}
-
 	sunxi_ohci = dev->platform_data;
 	if (sunxi_ohci == NULL) {
 		DMSG_ERR("ERR: sunxi_ohci is null\n");
 		return 0;
 	}
 
-	if (sunxi_ohci->probe == 0) {
-		DMSG_INFO("[%s]: is disable, can not resume\n",
-			sunxi_ohci->hci_name);
+	/* OTG leaves the host controller unregistered in device mode. */
+	if (!sunxi_ohci->probe)
+		return 0;
+
+	hcd = dev_get_drvdata(dev);
+	if (hcd == NULL) {
+		DMSG_ERR("ERR: hcd is null\n");
 		return 0;
 	}
 
