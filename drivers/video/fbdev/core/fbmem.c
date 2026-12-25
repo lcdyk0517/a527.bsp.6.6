@@ -80,6 +80,11 @@ void put_fb_info(struct fb_info *fb_info)
 	if (fb_info->fbops->fb_destroy)
 		fb_info->fbops->fb_destroy(fb_info);
 }
+#ifdef CONFIG_ARCH_SUN50IW10
+/* The PowerVR display controller module (dc_sunxi) on the A133 family. */
+EXPORT_SYMBOL_GPL(get_fb_info);
+EXPORT_SYMBOL_GPL(put_fb_info);
+#endif
 
 /*
  * Helpers

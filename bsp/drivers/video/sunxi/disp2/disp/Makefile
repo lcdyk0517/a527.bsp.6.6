@@ -27,6 +27,7 @@ disp-$(CONFIG_AW_DISP2_FB_ROTATION_SUPPORT) += de/disp_rotation_sw.o
 disp-$(CONFIG_AW_DISP2_FB_HW_ROTATION_SUPPORT) += fb_g2d_rot.o
 
 disp-objs += lcd/panels.o lcd/lcd_source.o lcd/default_panel.o
+disp-$(CONFIG_LCD_SUPPORT_RGP35_NV3051) += lcd/rgp35_nv3051.o
 disp-objs += of_service.o de/lcd_debug.o
 
 disp-$(CONFIG_LCD_SUPPORT_HE0801A068) += lcd/he0801a068.o

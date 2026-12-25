@@ -1341,4 +1341,20 @@ void dsi_read_mode_en(u32 sel, u32 en)
 		dsi_start(sel, DSI_START_HSTX);
 }
 
+
+s32 dsi_turn_on_peripheral_command(__u32 sel)
+{
+	volatile __u8 *p = (__u8 *)dsi_dev[sel]->dsi_cmd_tx;
+
+	while (dsi_inst_busy(sel))
+		;
+
+	*(p++) = DSI_DT_TURN_ON;
+	*(p++) = 0x00;
+	*(p++) = 0x00;
+	*(p++) = dsi_ecc_pro(dsi_dev[sel]->dsi_cmd_tx[0].dwval);
+	dsi_start(sel, DSI_START_LPTX);
+	return 0;
+}
+
 #endif

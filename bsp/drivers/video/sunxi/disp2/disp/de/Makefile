@@ -110,5 +110,5 @@ sub_dir = lowlevel_v2x
 endif
 
 ifneq ($(sub_dir),)
--include $(obj)/de/$(sub_dir)/Makefile
+-include $(srctree)/$(src)/de/$(sub_dir)/Makefile
 endif

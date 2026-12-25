@@ -887,12 +887,11 @@ static s32 lcd_clk_config(struct disp_device *lcd)
 		pll_rate_set = clk_get_rate(lcdp->clk_parent);
 	}
 
-	if (clk_info.lcd_div)
-		lcd_rate_set = pll_rate_set / clk_info.lcd_div;
-	else
-		lcd_rate_set = pll_rate_set;
-
-	clk_set_rate(lcdp->clk_tcon_lcd, lcd_rate_set);
+	/* v0.18: program the TCON divider for the requested lcd_rate.
+	 * Parent is pll-periph0-2x (1.2GHz): M=8 gives exact 150MHz -> 25MHz dclk.
+	 * Deriving the target from pll_rate_set would request 1.2GHz and keep M=1.
+	 */
+	clk_set_rate(lcdp->clk_tcon_lcd, lcd_rate);
 #else
 	} else
 		lcd_rate = dclk_rate * clk_info.tcon_div;
@@ -949,8 +948,16 @@ static s32 lcd_clk_config(struct disp_device *lcd)
 		}
 	}
 #endif
-	dclk_rate_set = lcd_rate_set / clk_info.tcon_div;
 	panel = &lcdp->panel_info;
+	/* v0.18b: for DSI the pixel clock is lcd_rate / dsi_div (6), not
+	 * lcd_rate / tcon_div (4).  With tcon-lcd0 = 150MHz this makes
+	 * dclk_rate_set = 25MHz, matching the panel request, so the bogus
+	 * "clk real" warning and tcon_clk_div_ajust are skipped.
+	 */
+	if (panel->lcd_if == LCD_IF_DSI)
+		dclk_rate_set = lcd_rate_set / clk_info.dsi_div;
+	else
+		dclk_rate_set = lcd_rate_set / clk_info.tcon_div;
 	if ((lcd_rate_set != lcd_rate) || (dclk_rate_set != dclk_rate)) {
 #ifndef CONFIG_ARCH_SUN55IW3
 		if (pll_rate_set > pll_rate) {
@@ -2850,7 +2857,7 @@ s32 disp_lcd_gpio_set_direction(struct disp_device *lcd, u32 io_index,
 	}
 
 	if (direction) {
-		value = __gpio_get_value(gpio);
+		value = gpio_get_value(gpio);
 		ret = gpio_direction_output(gpio, value);
 		if (ret) {
 			DE_WARN("gpio_direction_output for %s failed\n", gpio_name);
@@ -2887,7 +2894,7 @@ s32 disp_lcd_gpio_get_value(struct disp_device *lcd, u32 io_index)
 		return DIS_FAIL;
 	}
 
-	return __gpio_get_value(gpio);
+	return gpio_get_value(gpio);
 }
 
 s32 disp_lcd_gpio_set_value(struct disp_device *lcd, u32 io_index, u32 data)
@@ -2913,7 +2920,7 @@ s32 disp_lcd_gpio_set_value(struct disp_device *lcd, u32 io_index, u32 data)
 		return DIS_FAIL;
 	}
 
-	__gpio_set_value(gpio, data);
+	gpio_set_value(gpio, data);
 
 	return DIS_SUCCESS;
 }

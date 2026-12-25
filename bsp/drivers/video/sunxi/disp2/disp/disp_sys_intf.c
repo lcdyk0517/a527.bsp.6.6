@@ -205,7 +205,7 @@ int disp_sys_script_get_item(char *main_name, char *sub_name, int value[],
 	u32 len = 0;
 	struct device_node *node;
 	int ret = 0;
-	enum of_gpio_flags flags;
+	int flags = 0;
 
 	len = sprintf(compat, "allwinner,sunxi-%s", main_name);
 	if (len > 32)
@@ -244,13 +244,13 @@ int disp_sys_script_get_item(char *main_name, char *sub_name, int value[],
 		gpio_info->gpio = -1;
 		gpio_info->name[0] = '\0';
 
-		gpio = of_get_named_gpio_flags(node, sub_name, 0, &flags);
+		gpio = of_get_named_gpio(node, sub_name, 0);
 		if (!gpio_is_valid(gpio))
 			return -EINVAL;
 
 		gpio_info->gpio = gpio;
 		memcpy(gpio_info->name, sub_name, strlen(sub_name) + 1);
-		gpio_info->value = (flags == OF_GPIO_ACTIVE_LOW) ? 0 : 1;
+		gpio_info->value = 1; /* active-high in 6.6 DT GPIO spec */
 		DE_INFO("%s.%s gpio=%d, value:%d\n", main_name, sub_name,
 		      gpio_info->gpio, gpio_info->value);
 	} else if (type == 4) {
@@ -387,7 +387,7 @@ int disp_sys_gpio_set_direction(u32 p_handler, u32 direction,
 		if (direction) {
 			s32 value;
 
-			value = __gpio_get_value(p_handler);
+			value = gpio_get_value(p_handler);
 			ret = gpio_direction_output(p_handler, value);
 			if (ret != 0)
 				DE_WARN("gpio_direction_output fail\n");
@@ -406,7 +406,7 @@ int disp_sys_gpio_set_direction(u32 p_handler, u32 direction,
 int disp_sys_gpio_get_value(u32 p_handler, const char *gpio_name)
 {
 	if (p_handler)
-		return __gpio_get_value(p_handler);
+		return gpio_get_value(p_handler);
 	DE_WARN("OSAL_GPIO_DevREAD_ONEPIN_DATA, hdl is NULL\n");
 
 	return -1;
@@ -416,7 +416,7 @@ int disp_sys_gpio_set_value(u32 p_handler, u32 value_to_gpio,
 			    const char *gpio_name)
 {
 	if (p_handler)
-		__gpio_set_value(p_handler, value_to_gpio);
+		gpio_set_value(p_handler, value_to_gpio);
 	else
 		DE_WARN("OSAL_GPIO_DevWRITE_ONEPIN_DATA, hdl is NULL\n");
 
@@ -559,7 +559,9 @@ uintptr_t disp_sys_pwm_request(u32 pwm_id)
 
 	struct pwm_device *pwm_dev;
 
-	pwm_dev = pwm_request(pwm_id, "lcd");
+	if (pwm_id != 0)
+		DE_WARN("disp_sys_pwm_request: only pwm0 supported, got %u\n", pwm_id);
+	pwm_dev = pwm_get(g_disp_drv.dev, NULL);
 
 	if ((pwm_dev == NULL) || IS_ERR(pwm_dev)) {
 		DE_WARN("disp_sys_pwm_request pwm %d fail! %ld\n", pwm_id,
@@ -598,8 +600,8 @@ int disp_sys_pwm_free(uintptr_t p_handler)
 		DE_WARN("disp_sys_pwm_free, handle is NULL\n");
 		ret = -1;
 	} else {
-		pwm_free(pwm_dev);
-		DE_INFO("disp_sys_pwm_free pwm %d\n", pwm_dev->pwm);
+		pwm_put(pwm_dev);
+		DE_INFO("disp_sys_pwm_free pwm %d\n", pwm_dev->hwpwm);
 	}
 
 	return ret;
@@ -616,7 +618,7 @@ int disp_sys_pwm_enable(uintptr_t p_handler)
 		ret = -1;
 	} else {
 		ret = pwm_enable(pwm_dev);
-		DE_INFO("disp_sys_pwm_Enable pwm %d\n", pwm_dev->pwm);
+		DE_INFO("disp_sys_pwm_Enable pwm %d\n", pwm_dev->hwpwm);
 	}
 
 	return ret;
@@ -633,7 +635,7 @@ int disp_sys_pwm_disable(uintptr_t p_handler)
 		ret = -1;
 	} else {
 		pwm_disable(pwm_dev);
-		DE_INFO("disp_sys_pwm_Disable pwm %d\n", pwm_dev->pwm);
+		DE_INFO("disp_sys_pwm_Disable pwm %d\n", pwm_dev->hwpwm);
 	}
 
 	return ret;
@@ -651,7 +653,7 @@ int disp_sys_pwm_config(uintptr_t p_handler, int duty_ns, int period_ns)
 	} else {
 		ret = pwm_config(pwm_dev, duty_ns, period_ns);
 		DE_DEBUG("disp_sys_pwm_Config pwm %d, <%d / %d>\n",
-			pwm_dev->pwm, duty_ns, period_ns);
+			pwm_dev->hwpwm, duty_ns, period_ns);
 	}
 
 	return ret;
@@ -671,9 +673,9 @@ int disp_sys_pwm_set_polarity(uintptr_t p_handler, int polarity)
 		memset(&state, 0, sizeof(struct pwm_state));
 		pwm_get_state(pwm_dev, &state);
 		state.polarity = polarity;
-		ret = pwm_apply_state(pwm_dev, &state);
+		ret = pwm_apply_might_sleep(pwm_dev, &state);
 		DE_INFO("disp_sys_pwm_Set_Polarity pwm %d, active %s\n",
-		      pwm_dev->pwm, (polarity == 0) ? "high" : "low");
+		      pwm_dev->hwpwm, (polarity == 0) ? "high" : "low");
 	}
 
 	return ret;
