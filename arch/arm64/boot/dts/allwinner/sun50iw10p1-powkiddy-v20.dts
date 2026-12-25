@@ -29,20 +29,36 @@
 	no-mmc;
 };
 
-/* v0.11: USB0 device mode (UDC/gadget), disable EHCI/OHCI host controllers
- * so they do not claim the shared OTG PHY before UDC.
+/* USB0 is a host port: the RTL8821CU Wi-Fi dongle goes there. The bring-up
+ * had it as a device port (ADB), with the host controllers off so that they
+ * do not claim the shared OTG PHY; in host-only mode the device controller is
+ * the one to keep off. VBUS comes from the PMIC's drivevbus, as in the stock
+ * firmware's tree (ehci0/ohci0 turn it on while they run). USB1 stays off,
+ * as the bring-up left it.
  */
 &usbc0 {
 	status = "okay";
-	usb_port_type = <0>;
+	usb_port_type = <1>;
+};
+
+&udc {
+	status = "disabled";
 };
 
 &usbc1 {
 	status = "disabled";
 };
 
-&ehci0 { status = "disabled"; };
-&ohci0 { status = "disabled"; };
+&ehci0 {
+	status = "okay";
+	drvvbus-supply = <&reg_drivevbus>;
+};
+
+&ohci0 {
+	status = "okay";
+	drvvbus-supply = <&reg_drivevbus>;
+};
+
 &ehci1 { status = "disabled"; };
 &ohci1 { status = "disabled"; };
 
@@ -347,6 +363,18 @@
 				regulator-max-microvolt = <0x155cc0>;
 				regulator-boot-on;
 				regulator-always-on;
+			};
+
+			reg_vmid: vmid {
+				regulator-name = "axp2202-vmid";
+				regulator-enable-ramp-delay = <1000>;
+			};
+
+			/* 5 V for what is plugged into USB0, as in the stock firmware's tree */
+			reg_drivevbus: drivevbus {
+				regulator-name = "axp2202-drivevbus";
+				regulator-enable-ramp-delay = <1000>;
+				drivevbusin-supply = <&reg_vmid>;
 			};
 		};
 	};
