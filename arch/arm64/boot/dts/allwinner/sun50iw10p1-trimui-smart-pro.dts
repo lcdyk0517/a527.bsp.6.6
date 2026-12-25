@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-2.0+
+/dts-v1/;
+#include "sun50iw10p1-trimui.dtsi"
+
+/ {
+	model = "TrimUI Smart Pro";
+	compatible = "trimui,smart-pro", "allwinner,sun50iw10p1";
+	trimui_battery: axp2202-parameter {
+		select = "battery-model";
+		battery-model {
+			parameter = <0x1f54000 0x1b1e280f 0xc1e3202 0x14050a04 0x74fbc80d 0x431036fb 0x4601ea0d 0x2a063605 0xf40ab50f 0x420ee609 0x9a0e420e 0x3b042d04 0x2309180e 0x90e0408 0xf70dda0d 0xd003bb03 0x9d087f0d 0x6a0d5507 0xc2572b27 0x1e0d1408 0xc5987e66 0x4e44381a 0x120af600 0xf600f6 0xfb0000 0xfb0000fb 0xf600 0xf600f6 0xfb0000 0xfb0000fb 0xf600 0xf600f6>;
+		};
+	};
+};
+
+&disp {
+	fb0_width = <1280>;
+	fb0_height = <720>;
+	fb0_rot_used = <1>;
+	fb0_rot_degree = <3>;
+};
+
+&lcd0 {
+	lcd_driver_name = "OTM1289A";
+	lcd_x = <720>;
+	lcd_y = <1280>;
+	lcd_width = <135>;
+	lcd_height = <216>;
+	lcd_dclk_freq = <70>;
+	lcd_hbp = <88>;
+	lcd_ht = <880>;
+	lcd_hspw = <4>;
+	lcd_vbp = <9>;
+	lcd_vt = <1320>;
+	lcd_vspw = <4>;
+};
+
+&trimui_charger { pmu_battery_cap = <5000>; };
+
+&uart3_pins_a { pins = "PD15"; };
+&uart3_pins_b { pins = "PD15"; };
+&uart4_pins_a { pins = "PD19"; };
+&uart4_pins_b { pins = "PD19"; };
+&uart3 { status = "okay"; };
+&uart4 { status = "okay"; };

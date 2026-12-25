@@ -17,6 +17,8 @@ struct sunxi_lcd_drv g_lcd_drv;
 struct __lcd_panel *panel_array[] = {
 #if IS_ENABLED(CONFIG_LCD_SUPPORT_RGP35_NV3051)
 	&rgp35_nv3051_panel,
+	&jd9168_panel,
+	&otm1289a_panel,
 #endif
 #if IS_ENABLED(CONFIG_EINK_PANEL_USED)
 	&default_eink,

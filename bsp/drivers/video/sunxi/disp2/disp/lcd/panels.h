@@ -212,6 +212,8 @@ extern struct __lcd_panel SQ101D_Q5DI404_84H501_mipi_panel;
 extern struct __lcd_panel super_lcd_panel;
 #if IS_ENABLED(CONFIG_LCD_SUPPORT_RGP35_NV3051)
 extern struct __lcd_panel rgp35_nv3051_panel;
+extern struct __lcd_panel jd9168_panel;
+extern struct __lcd_panel otm1289a_panel;
 #endif
 
 #endif
