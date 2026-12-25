@@ -2424,6 +2424,18 @@ static int sunxi_pwm_probe(struct platform_device *pdev)
 		return ret;
 	}
 
+#ifdef CONFIG_ARCH_SUN50IW10
+	/* The sunxi-pwms child nodes (pwm0..pwmN) carry per-channel pinctrl and
+	 * are looked up with of_find_device_by_node(); instantiate them here if
+	 * the platform bus has not populated them yet.
+	 */
+	ret = devm_of_platform_populate(&pdev->dev);
+	if (ret) {
+		sunxi_err(&pdev->dev, "failed to populate pwm child devices: %d\n", ret);
+		goto err0;
+	}
+#endif
+
 	ret = sunxi_pwm_resource_get(pdev, chip, np);
 	if (ret) {
 		sunxi_err(&pdev->dev, "pwm failed to get resource\n");

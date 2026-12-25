@@ -316,6 +316,7 @@ static const struct snd_soc_dai_ops sunxi_codec_dai_ops = {
 };
 
 static struct snd_soc_dai_driver sunxi_codec_dai = {
+	.name = DRV_NAME,
 	.playback = {
 		.stream_name	= "Playback",
 		.channels_min	= 1,
@@ -810,7 +811,7 @@ static int sunxi_spk_event(struct snd_soc_dapm_widget *w, struct snd_kcontrol *k
 	struct snd_soc_component *component = snd_soc_dapm_to_component(w->dapm);
 	struct sunxi_codec *codec = snd_soc_component_get_drvdata(component);
 
-	SND_LOG_ERR("\n");
+	SND_LOG_DEBUG("\n");
 
 	switch (event) {
 	case SND_SOC_DAPM_POST_PMU:

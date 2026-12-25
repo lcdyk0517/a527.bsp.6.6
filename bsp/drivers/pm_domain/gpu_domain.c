@@ -351,8 +351,15 @@ static int gpu_domain_probe(struct platform_device *pdev)
 	}
 
 	pd->reset = devm_reset_control_get(&pdev->dev, "ppu_rst");
-	if (IS_ERR(pd->reset))
-		return PTR_ERR(pd->reset);
+	if (IS_ERR(pd->reset)) {
+		ret = PTR_ERR(pd->reset);
+		if (ret == -EBUSY) {
+			sunxi_warn(&pdev->dev, "ppu_rst already claimed (%d), continue without reset control\n", ret);
+			pd->reset = NULL;
+		} else {
+			return ret;
+		}
+	}
 
 	pd->clk = devm_clk_get(&pdev->dev, "ppu");
 	if (IS_ERR(pd->clk)) {
@@ -360,9 +367,11 @@ static int gpu_domain_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	}
 
-	ret = reset_control_deassert(pd->reset);
-	if (ret)
-		return ret;
+	if (pd->reset) {
+		ret = reset_control_deassert(pd->reset);
+		if (ret)
+			return ret;
+	}
 
 	ret = clk_prepare_enable(pd->clk);
 	if (ret)
@@ -381,7 +390,8 @@ static int gpu_domain_probe(struct platform_device *pdev)
 	return 0;
 
 assert_reset:
-	reset_control_assert(pd->reset);
+	if (pd->reset)
+		reset_control_assert(pd->reset);
 	return ret;
 }
 
@@ -395,7 +405,8 @@ static int gpu_domain_remove(struct platform_device *pdev)
 		pm_genpd_remove(&pd->genpd);
 	}
 	clk_disable_unprepare(pd->clk);
-	reset_control_assert(pd->reset);
+	if (pd->reset)
+		reset_control_assert(pd->reset);
 	return 0;
 }
 
