@@ -1195,3 +1195,13 @@
 	pinctrl-0 = <&uart7_pins_a>;
 	pinctrl-1 = <&uart7_pins_b>;
 };
+
+&pio {
+	controller-enable {
+		gpio-hog;
+		gpios = <PK 12 GPIO_ACTIVE_HIGH>,
+			<PK 16 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "controller-enable";
+	};
+};

@@ -445,13 +445,17 @@
 	non-removable;
 	cap-sdio-irq;
 	keep-power-in-suspend;
-	mmc-pwrseq = <&wifi_pwrseq>;
 };
 
-/ {
-	wifi_pwrseq: wifi-pwrseq {
-		compatible = "mmc-pwrseq-simple";
-		reset-gpios = <&r_pio PL 5 GPIO_ACTIVE_LOW>;
-		post-power-on-delay-ms = <200>;
+&rfkill {
+	status = "okay";
+	wlan {
+		compatible = "allwinner,sunxi-wlan";
+		wlan_power = "axp2202-aldo3", "axp2202-bldo1";
+		wlan_power_vol = <3300000 1800000>;
+		wlan_busnum = <1>;
+		wlan_regon = <&r_pio PL 5 GPIO_ACTIVE_HIGH>;
+		wlan_hostwake = <&r_pio PL 6 GPIO_ACTIVE_HIGH>;
+		wakeup-source;
 	};
 };

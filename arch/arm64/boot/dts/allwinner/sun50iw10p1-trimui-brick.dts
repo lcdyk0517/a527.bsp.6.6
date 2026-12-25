@@ -34,3 +34,118 @@
 };
 
 &codec { pa-pin-msleep-0 = <40>; };
+
+/ {
+	joypad {
+		compatible = "rocknix-joypad";
+		status = "okay";
+		joypad-name = "adc_gamepad";
+		joypad-bustype = <0x19>;
+		joypad-product = <0x1188>;
+		joypad-revision = <0>;
+		joypad-vendor = <0x133>;
+		poll-interval = <10>;
+
+		button-b {
+			label = "B";
+			gpios = <&pio PD 13 GPIO_ACTIVE_LOW>;
+			linux,code = <0x130>;
+		};
+
+		button-a {
+			label = "A";
+			gpios = <&pio PD 12 GPIO_ACTIVE_LOW>;
+			linux,code = <0x131>;
+		};
+
+		button-x {
+			label = "X";
+			gpios = <&pio PD 18 GPIO_ACTIVE_LOW>;
+			linux,code = <0x133>;
+		};
+
+		button-y {
+			label = "Y";
+			gpios = <&pio PD 19 GPIO_ACTIVE_LOW>;
+			linux,code = <0x134>;
+		};
+
+		button-l1 {
+			label = "L1";
+			gpios = <&pio PB 4 GPIO_ACTIVE_LOW>;
+			linux,code = <0x136>;
+		};
+
+		button-r1 {
+			label = "R1";
+			gpios = <&pio PH 17 GPIO_ACTIVE_LOW>;
+			linux,code = <0x137>;
+		};
+
+		button-l2 {
+			label = "L2";
+			gpios = <&pio PB 2 GPIO_ACTIVE_LOW>;
+			linux,code = <0x138>;
+		};
+
+		button-r2 {
+			label = "R2";
+			gpios = <&pio PB 5 GPIO_ACTIVE_LOW>;
+			linux,code = <0x139>;
+		};
+
+		button-select {
+			label = "Select";
+			gpios = <&pio PH 15 GPIO_ACTIVE_LOW>;
+			linux,code = <0x13a>;
+		};
+
+		button-start {
+			label = "Start";
+			gpios = <&pio PH 16 GPIO_ACTIVE_LOW>;
+			linux,code = <0x13b>;
+		};
+
+		button-mode {
+			label = "Mode";
+			gpios = <&pio PH 14 GPIO_ACTIVE_LOW>;
+			linux,code = <0x13c>;
+		};
+
+		button-l3 {
+			label = "L3";
+			gpios = <&pio PH 12 GPIO_ACTIVE_LOW>;
+			linux,code = <0x13d>;
+		};
+
+		button-r3 {
+			label = "R3";
+			gpios = <&pio PH 13 GPIO_ACTIVE_LOW>;
+			linux,code = <0x13e>;
+		};
+
+		button-up {
+			label = "Up";
+			gpios = <&pio PD 17 GPIO_ACTIVE_LOW>;
+			linux,code = <0x220>;
+		};
+
+		button-down {
+			label = "Down";
+			gpios = <&pio PD 14 GPIO_ACTIVE_LOW>;
+			linux,code = <0x221>;
+		};
+
+		button-left {
+			label = "Left";
+			gpios = <&pio PD 15 GPIO_ACTIVE_LOW>;
+			linux,code = <0x222>;
+		};
+
+		button-right {
+			label = "Right";
+			gpios = <&pio PD 16 GPIO_ACTIVE_LOW>;
+			linux,code = <0x223>;
+		};
+	};
+};

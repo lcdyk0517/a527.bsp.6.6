@@ -43,3 +43,13 @@
 &uart4_pins_b { pins = "PD19"; };
 &uart3 { status = "okay"; };
 &uart4 { status = "okay"; };
+
+&pio {
+	controller-enable {
+		gpio-hog;
+		gpios = <PD 14 GPIO_ACTIVE_HIGH>,
+			<PD 18 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "controller-enable";
+	};
+};
