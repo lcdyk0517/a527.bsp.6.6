@@ -1045,9 +1045,11 @@ static int reboot_callback(struct notifier_block *this,
 	unsigned long code, void *data)
 {
 	u32 ret;
-	ret = sunxi_rtc_bootreason_set(SUNXI_RTC_BOOT_REASON_HOT_REBOOT);
-	if (ret)
-		pr_err("rtc set bootreason hot reboot fail\n");
+	if (boot_reasonbase) {
+		ret = sunxi_rtc_bootreason_set(SUNXI_RTC_BOOT_REASON_HOT_REBOOT);
+		if (ret)
+			pr_err("rtc set bootreason hot reboot fail\n");
+	}
 	reboot_deal(data);
 	#ifdef CONFIG_AW_FAKE_POWEROFF
 	switch (code) {
@@ -1079,9 +1081,11 @@ static int panic_callback(struct notifier_block *nb,
 {
 	u32 ret;
 
-	ret = sunxi_rtc_bootreason_set(SUNXI_RTC_BOOT_REASON_PANIC_REBOOT);
-	if (ret)
-		pr_err("rtc set bootreason panic reboot fail\n");
+	if (boot_reasonbase) {
+		ret = sunxi_rtc_bootreason_set(SUNXI_RTC_BOOT_REASON_PANIC_REBOOT);
+		if (ret)
+			pr_err("rtc set bootreason panic reboot fail\n");
+	}
 
 	return NOTIFY_DONE;
 }
@@ -1191,9 +1195,11 @@ static int sunxi_rtc_reboot_flag_setup(struct sunxi_rtc_dev *chip)
 	err = of_property_read_u32(dev->of_node,
 					"gpr_bootcount_pos", &gpr_bootcount);
 	if (err) {
-		dev_warn(dev, "Fail to read dts property 'gpr_bootcount_pos'\n");
+		dev_dbg(dev, "No boot reason register reserved\n");
 		boot_reasonbase = NULL;
 	} else {
+		if (gpr_bootcount >= chip->data->gpr_len)
+			return -EINVAL;
 		boot_reasonbase = chip->gpr_base + chip->data->gpr_offset + gpr_bootcount * 0x4;
 	}
 
@@ -1242,6 +1248,9 @@ static int sunxi_rtc_reboot_flag_setup(struct sunxi_rtc_dev *chip)
 		return err;
 	}
 
+	if (!boot_reasonbase)
+		return 0;
+
 	err = device_create_file(dev, &bootreason_attr);
 	if (err) {
 		dev_err(dev, "device_create_file() failed\n");
@@ -1262,7 +1271,8 @@ static void sunxi_rtc_reboot_flag_destroy(struct sunxi_rtc_dev *chip)
 {
 	struct device *dev = chip->dev;
 
-	device_remove_file(dev, &bootreason_attr);
+	if (boot_reasonbase)
+		device_remove_file(dev, &bootreason_attr);
 	device_remove_file(dev, &flag_attr);
 	atomic_notifier_chain_unregister(&panic_notifier_list,
 					 &panic_notifier);
@@ -1363,11 +1373,12 @@ static int sunxi_rtc_probe(struct platform_device *pdev)
 	}
 
 	/* Enable RTC SPI clock */
-	chip->clk_spi = devm_clk_get(dev, "rtc-spi");
-	if (IS_ERR(chip->clk_spi))
-		dev_warn(dev, "Fail to get clock 'rtc-spi'\n");
-		/* Some SoCs have no such clock. Let's continue */
-	else {
+	chip->clk_spi = devm_clk_get_optional(dev, "rtc-spi");
+	if (IS_ERR(chip->clk_spi)) {
+		err = PTR_ERR(chip->clk_spi);
+		goto err4;
+	}
+	if (chip->clk_spi) {
 		err = clk_prepare_enable(chip->clk_spi);
 		if (err) {
 			dev_err(dev, "Cannot enable clock 'rtc-spi'\n");

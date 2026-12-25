@@ -350,15 +350,13 @@ static int gpu_domain_probe(struct platform_device *pdev)
 		return ret;
 	}
 
-	pd->reset = devm_reset_control_get(&pdev->dev, "ppu_rst");
-	if (IS_ERR(pd->reset)) {
-		ret = PTR_ERR(pd->reset);
-		if (ret == -EBUSY) {
-			sunxi_warn(&pdev->dev, "ppu_rst already claimed (%d), continue without reset control\n", ret);
-			pd->reset = NULL;
-		} else {
-			return ret;
-		}
+	/* syscon_node_to_regmap() already owns and deasserts reset 0.
+	 * Only request a separate PPU reset if it has a different index.
+	 */
+	if (of_property_match_string(np, "reset-names", "ppu_rst") != 0) {
+		pd->reset = devm_reset_control_get(&pdev->dev, "ppu_rst");
+		if (IS_ERR(pd->reset))
+			return PTR_ERR(pd->reset);
 	}
 
 	pd->clk = devm_clk_get(&pdev->dev, "ppu");
