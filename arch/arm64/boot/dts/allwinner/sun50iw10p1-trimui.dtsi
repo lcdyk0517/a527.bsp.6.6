@@ -442,7 +442,10 @@
 &sdc1 {
 	status = "okay";
 	bus-width = <4>;
-	non-removable;
+	/* The 8723DS module powers WLAN before requesting an SDIO scan. */
+	allwinner,wait-for-rescan;
+	no-mmc;
+	no-sd;
 	cap-sdio-irq;
 	keep-power-in-suspend;
 };
