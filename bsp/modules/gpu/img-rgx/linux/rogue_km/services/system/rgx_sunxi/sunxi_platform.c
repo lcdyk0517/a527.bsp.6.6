@@ -275,7 +275,16 @@ static int sunxi_decide_pll(struct sunxi_platform *sunxi)
 	unsigned long core_clk[4];
 	u32 val2;
 	int err;
-	sunxi->pll_clk_rate = 500000000;
+	/* A133P vendor defaults (4.9 board.dts): 504 MHz PLL, 4 OPP points */
+	static const u32 default_opps[8] = {
+		504000, 950000,
+		472500, 950000,
+		441000, 950000,
+		252000, 950000,
+	};
+	u32 fallback_opps[8];
+	int k;
+	sunxi->pll_clk_rate = 504000000;
 	err = of_property_read_u32(sunxi->dev->of_node, "pll_rate", &val2);
 	if (!err)
 		sunxi->pll_clk_rate = val2 * 1000;
@@ -286,12 +295,18 @@ static int sunxi_decide_pll(struct sunxi_platform *sunxi)
 		i++;
 	}
 	prop = of_find_property(sunxi->dev->of_node, "operating-points", NULL);
-	if (!prop)
-		return -ENODEV;
-	if (!prop->value)
-		return -ENODATA;
-
-	nr = prop->length / sizeof(u32);
+	if (!prop) {
+		dev_info(sunxi->dev, "%s: no operating-points in DT, using A133P default table\n", __func__);
+		for (k = 0; k < 8; k++)
+			fallback_opps[k] = cpu_to_be32(default_opps[k]);
+		nr = 8;
+		val = fallback_opps;
+	} else {
+		if (!prop->value)
+			return -ENODATA;
+		nr = prop->length / sizeof(u32);
+		val = prop->value;
+	}
 	if (nr % 2) {
 		dev_err(sunxi->dev, "%s: Invalid OPP table\n", __func__);
 		return -EINVAL;
@@ -312,7 +327,6 @@ static int sunxi_decide_pll(struct sunxi_platform *sunxi)
 
 	i = 0;
 	j = 0;
-	val = prop->value;
 	while (nr) {
 		unsigned long freq = be32_to_cpup(val++) * 1000;
 		sunxi->clk_table[i].volt = be32_to_cpup(val++);
@@ -687,7 +701,9 @@ int sunxi_platform_init(struct device *dev)
 		WARN_ON((val & POWER_CTRL_MODE_MASK) != POWER_CTRL_MODE_SW);
 	}
 #endif
+#ifdef CONFIG_DEBUG_FS
 	sunxi_create_debugfs();
+#endif
 	if (sysfs_create_group(&dev->kobj, &scene_ctrl_attribute_group)) {
 		dev_err(dev, "sunxi sysfs group creation failed!\n");
 	}
@@ -708,7 +724,9 @@ int sunxi_platform_init(struct device *dev)
 void sunxi_platform_term(void)
 {
 	pm_runtime_disable(sunxi_data->dev);
+#ifdef CONFIG_DEBUG_FS
 	debugfs_remove_recursive(sunxi_debugfs);
+#endif
 	sysfs_remove_group(&sunxi_data->dev->kobj, &scene_ctrl_attribute_group);
 
 	kfree(sunxi_data);

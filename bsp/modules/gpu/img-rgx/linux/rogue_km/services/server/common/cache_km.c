@@ -1524,12 +1524,20 @@ static INLINE PVRSRV_ERROR CacheOpValidateVAOffset(PMR *psPMR,
 		}
 
 		ptep = pte_offset_map(pmd, (uintptr_t)pvAddr);
-		if (!ptep || !pte_present(*ptep))
+		if (!ptep)
 		{
 			eError = PVRSRV_ERROR_INVALID_CPU_ADDR;
 			pvAddr = NULL;
 			goto e0;
 		}
+		if (!pte_present(*ptep))
+		{
+			pte_unmap(ptep);
+			eError = PVRSRV_ERROR_INVALID_CPU_ADDR;
+			pvAddr = NULL;
+			goto e0;
+		}
+		pte_unmap(ptep);
 	}
 #endif
 
@@ -3349,7 +3357,11 @@ PVRSRV_ERROR CacheOpInit2 (void)
 											NULL,
 											CacheOpConfigRead,
 											NULL);
-	PVR_LOGG_IF_FALSE(gsCwq.pvConfigTune, "OSCreateStatisticEntry", e0);
+	if (gsCwq.pvConfigTune == NULL)
+	{
+		PVR_DPF((PVR_DBG_WARNING,
+				 "CacheOpInit2: debugfs stat entry unavailable, continuing"));
+	}
 
 	/* Register the CacheOp framework (re)configuration handlers */
 	PVRSRVAppHintRegisterHandlersUINT32(APPHINT_ID_CacheOpConfig,

@@ -84,6 +84,7 @@ typedef struct _PVR_DEBUGFS_FILE_
 } PVR_DEBUGFS_FILE;
 
 static struct dentry* gpsPVRDebugFSEntryDir;
+static IMG_BOOL gbPVRDebugFSUnavailable;
 
 static IMG_BOOL _RefDebugFSDir(PVR_DEBUGFS_DIR *psDebugFSDir);
 static void     _UnrefAndMaybeDestroyDebugFSDir(PVR_DEBUGFS_DIR **ppsDebugFSDir);
@@ -357,6 +358,16 @@ int PVRDebugFSInit(void)
 	}
 
 	gpsPVRDebugFSEntryDir = debugfs_create_dir(PVR_DEBUGFS_DIR_NAME, NULL);
+	if (IS_ERR(gpsPVRDebugFSEntryDir))
+	{
+		PVR_DPF((PVR_DBG_WARNING,
+			 "%s: debugfs unavailable (%ld), continuing without debugfs entries",
+			 __func__, PTR_ERR(gpsPVRDebugFSEntryDir)));
+
+		gpsPVRDebugFSEntryDir = NULL;
+		gbPVRDebugFSUnavailable = IMG_TRUE;
+		return 0;
+	}
 	if (gpsPVRDebugFSEntryDir == NULL)
 	{
 		PVR_DPF((PVR_DBG_ERROR,
@@ -383,12 +394,16 @@ void PVRDebugFSDeInit(void)
 	{
 		debugfs_remove(gpsPVRDebugFSEntryDir);
 		gpsPVRDebugFSEntryDir = NULL;
+	}
 
+	if (gHashTable != NULL)
+	{
 		HASH_Delete(gHashTable);
 		gHashTable = NULL;
-
-		mutex_destroy(&gDebugFSHashAndRefLock);
 	}
+
+	mutex_destroy(&gDebugFSHashAndRefLock);
+	gbPVRDebugFSUnavailable = IMG_FALSE;
 }
 
 /*****************************************************************************************************************************************************/
@@ -416,12 +431,19 @@ int PVRDebugFSCreateEntryDir(const IMG_CHAR *pszDirName,
 	PVR_DEBUGFS_DIR *psNewDir;
 	struct dentry *psDirEntry;
 
-	PVR_ASSERT(gpsPVRDebugFSEntryDir != NULL);
 	if (pszDirName == NULL || ppsNewDir == NULL)
 	{
 		PVR_DPF((PVR_DBG_ERROR, "%s: Invalid parameter", __func__));
 		return -EINVAL;
 	}
+
+	if (gbPVRDebugFSUnavailable || gpsPVRDebugFSEntryDir == NULL)
+	{
+		*ppsNewDir = NULL;
+		return 0;
+	}
+
+	PVR_ASSERT(gpsPVRDebugFSEntryDir != NULL);
 
 	psNewDir = OSAllocMemNoStats(sizeof(*psNewDir));
 	if (psNewDir == NULL)
@@ -490,6 +512,10 @@ int PVRDebugFSCreateEntryDir(const IMG_CHAR *pszDirName,
 */ /**************************************************************************/
 void PVRDebugFSRemoveEntryDir(PVR_DEBUGFS_DIR **ppsDir)
 {
+	if (ppsDir == NULL || *ppsDir == NULL)
+	{
+		return;
+	}
 	_UnrefAndMaybeDestroyDebugFSDir(ppsDir);
 }
 
@@ -643,6 +669,15 @@ int PVRDebugFSCreateFile(const char *pszName,
 	struct dentry *psEntry;
 	umode_t uiMode;
 
+	if (gbPVRDebugFSUnavailable || gpsPVRDebugFSEntryDir == NULL)
+	{
+		if (ppsNewFile != NULL)
+		{
+			*ppsNewFile = NULL;
+		}
+		return 0;
+	}
+
 	PVR_ASSERT(gpsPVRDebugFSEntryDir != NULL);
 
 	psDebugFSFile = OSAllocMemNoStats(sizeof(*psDebugFSFile));
@@ -728,6 +763,10 @@ int PVRDebugFSCreateFile(const char *pszName,
 */ /**************************************************************************/
 void PVRDebugFSRemoveFile(PVR_DEBUGFS_FILE **ppsDebugFSFile)
 {
+	if (ppsDebugFSFile == NULL || *ppsDebugFSFile == NULL)
+	{
+		return;
+	}
 	_UnrefAndMaybeDestroyDebugFSFile(ppsDebugFSFile);
 }
 

@@ -53,14 +53,14 @@ static inline void *pvr_vmap(struct page **pages,
 			     pgprot_t prot)
 {
 #if !defined(CONFIG_64BIT) || defined(PVRSRV_FORCE_SLOWER_VMAP_ON_64BIT_BUILDS)
-	return vmap(pages, count, flags, prot);
+	return vmap(pages, count, VM_MAP, prot);
 #elif (LINUX_VERSION_CODE < KERNEL_VERSION(5, 8, 0))
 	return vm_map_ram(pages, count, -1, prot);
 #else
 	if (pgprot_val(prot) == pgprot_val(PAGE_KERNEL))
 		return vm_map_ram(pages, count, -1);
 	else
-		return vmap(pages, count, flags, prot);
+		return vmap(pages, count, VM_MAP, prot);
 #endif /* !defined(CONFIG_64BIT) || defined(PVRSRV_FORCE_SLOWER_VMAP_ON_64BIT_BUILDS) */
 }
 

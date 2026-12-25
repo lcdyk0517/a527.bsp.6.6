@@ -54,7 +54,6 @@
 
 include $(OUT)/config_kernel.mk
 
-.SECONDARY:
 
 define symlink-source-file
 @if [ ! -e $(dir $@) ]; then mkdir -p $(dir $@); fi

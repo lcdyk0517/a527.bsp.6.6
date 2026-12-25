@@ -54,7 +54,7 @@ MODULE_KBUILD_MAKEFILE := $($(THIS_MODULE)_makefile)
 # $(THIS_MODULE)_target specifies the name of the kernel module
 $(call must-be-nonempty,$(THIS_MODULE)_target)
 MODULE_TARGETS := $($(THIS_MODULE)_target)
-MODULE_KBUILD_OBJECTS := $($(THIS_MODULE)_target:.ko=.o)
+MODULE_KBUILD_OBJECTS := $(notdir $($(THIS_MODULE)_target:.ko=.o))
 
 $(call module-info-line,kernel module: $(MODULE_TARGETS))
 

@@ -42,6 +42,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include <linux/console.h>
 #include <linux/module.h>
 #include <linux/fb.h>
+#include <linux/err.h>
+
+extern struct fb_info *get_fb_info(unsigned int idx);
+#include <linux/err.h>
+
+extern struct fb_info *get_fb_info(unsigned int idx);
 
 #include "kerneldisplay.h"
 #include "powervr/imgpixfmts.h"
@@ -648,7 +654,9 @@ static int __init DC_SUNXI_init(void)
 	IMG_PIXFMT ePixFormat;
 	int err = -ENODEV;
 
-	psLINFBInfo = registered_fb[0];
+	psLINFBInfo = get_fb_info(0);
+	if (IS_ERR(psLINFBInfo))
+		psLINFBInfo = NULL;
 	if(!psLINFBInfo)
 	{
 		pr_err("No Linux framebuffer (fbdev) device is registered!\n"
