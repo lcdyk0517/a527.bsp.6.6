@@ -674,22 +674,14 @@ static int axp2202_config_set(struct axp20x_pek *axp20x_pek)
 	struct sunxi_power_dev *axp20x_dev = axp20x_pek->axp20x;
 	struct regmap *regmap = axp20x_dev->regmap;
 	struct pk_dts *pk_dts = &axp20x_pek->pk_dts;
-	unsigned int val;
+	unsigned int val, idx;
 
-	regmap_read(regmap, AXP2202_PONLEVEL, &val);
-	if (pk_dts->pmu_powkey_on_time < 128)
-		val &= 0x3C;
-	else if (pk_dts->pmu_powkey_on_time < 512) {
-		val &= 0x3C;
-		val |= 0x01;
-	} else if (pk_dts->pmu_powkey_on_time < 1000) {
-		val &= 0x3C;
-		val |= 0x02;
-	} else {
-		val &= 0x3C;
-		val |= 0x03;
-	}
-	regmap_write(regmap, AXP2202_PONLEVEL, val);
+	/* An exact DT value selects that step, not the next longer one. */
+	for (idx = 0; idx < ARRAY_SIZE(startup_time) - 1; idx++)
+		if (pk_dts->pmu_powkey_on_time <= startup_time[idx].time)
+			break;
+	regmap_update_bits(regmap, AXP2202_PONLEVEL, AXP20X_PEK_STARTUP_MASK,
+			   startup_time[idx].idx);
 
 	/* pok long time set */
 	if (pk_dts->pmu_powkey_long_time < 1000)
