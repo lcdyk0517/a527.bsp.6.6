@@ -4,6 +4,11 @@ include $(srctree)/$(obj)/de/Makefile
 # define_trace.h needs to know how to find our header
 CFLAGS_disp_trace.o := -I$(src)
 
+# Files in de/ and lcd/ include headers of this directory by name
+# ("fb_top.h"): outside the tree the build adds it to the include path
+# by itself, in the tree it does not.
+ccflags-y += -I$(srctree)/$(src)
+
 obj-$(CONFIG_AW_DISP2) += disp.o
 
 disp-objs :=  dev_disp.o dev_disp_debugfs.o
