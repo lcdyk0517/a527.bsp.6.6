@@ -520,7 +520,8 @@ static int rocknix_rumble_setup(struct device *dev, struct input_dev *input,
 	joypad->pwm = devm_pwm_get(dev, "enable");
 	if (IS_ERR(joypad->pwm)) {
 		err = PTR_ERR(joypad->pwm);
-		if (err == -ENODEV || err == -ENOENT) {
+		/* V20_NO_RUMBLE_PWM_SUPPORT: no pwms property yields -EINVAL */
+		if (err == -ENODEV || err == -ENOENT || err == -EINVAL) {
 			dev_warn(dev, "no rumble pwm\n");
 			joypad->pwm = NULL;
 			return 0;
@@ -723,6 +724,8 @@ static int joypad_dt_parse(struct device *dev, struct joypad *joypad)
 
 	joypad->chan_count = of_property_count_strings(dev->of_node,
 		"io-channel-names");
+	if (joypad->chan_count < 0)
+		joypad->chan_count = 0; /* V20_GPIO_ONLY_SUPPORT: no ADC channels */
 
 	device_property_read_u32(dev, "poll-interval",
 				&joypad->poll_interval);
@@ -735,19 +738,21 @@ static int joypad_dt_parse(struct device *dev, struct joypad *joypad)
 
 	joypad->bt_gpio_count = device_get_child_node_count(dev);
 
-	if ((joypad->chan_count == 0) || (joypad->bt_gpio_count == 0)) {
+	if ((joypad->chan_count == 0) && (joypad->bt_gpio_count == 0)) {
 		dev_err(dev, "adc key = %d, gpio key = %d error!",
 			joypad->chan_count, joypad->bt_gpio_count);
 		return -EINVAL;
 	}
 
-	error = joypad_adc_setup(dev, joypad);
-	if (error)
-		return error;
+	if (joypad->chan_count > 0) {
+		error = joypad_adc_setup(dev, joypad);
+		if (error)
+			return error;
 
-	error = joypad_iochannel_setup(dev, joypad);
-	if (error)
-		return error;
+		error = joypad_iochannel_setup(dev, joypad);
+		if (error)
+			return error;
+	}
 
 	error = joypad_gpio_setup(dev, joypad);
 	if (error)

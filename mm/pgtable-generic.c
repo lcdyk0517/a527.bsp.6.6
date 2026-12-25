@@ -304,6 +304,10 @@ nomap:
 	rcu_read_unlock();
 	return NULL;
 }
+#ifdef CONFIG_ARCH_SUN50IW10
+/* The PowerVR kernel modules on the A133 family map user pages this way. */
+EXPORT_SYMBOL_GPL(__pte_offset_map);
+#endif
 
 pte_t *pte_offset_map_nolock(struct mm_struct *mm, pmd_t *pmd,
 			     unsigned long addr, spinlock_t **ptlp)

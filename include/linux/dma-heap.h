@@ -13,6 +13,7 @@
 #include <linux/types.h>
 
 struct dma_heap;
+struct dma_buf;
 
 /**
  * struct dma_heap_ops - ops to operate on a given heap
@@ -64,5 +65,15 @@ const char *dma_heap_get_name(struct dma_heap *heap);
  * @exp_info:		information needed to register this heap
  */
 struct dma_heap *dma_heap_add(const struct dma_heap_export_info *exp_info);
+
+
+#ifdef CONFIG_ARCH_SUN50IW10
+/* Legacy helpers expected by the Allwinner disp2 / camera BSP code. */
+struct dma_heap *dma_heap_find(const char *name);
+struct dma_buf *dma_heap_buffer_alloc(struct dma_heap *heap, size_t len,
+				      unsigned int fd_flags,
+				      unsigned int heap_flags);
+void dma_heap_buffer_free(struct dma_buf *dmabuf);
+#endif
 
 #endif /* _DMA_HEAPS_H */

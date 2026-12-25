@@ -49,7 +49,7 @@ static dev_t dma_heap_devt;
 static struct class *dma_heap_class;
 static DEFINE_XARRAY_ALLOC(dma_heap_minors);
 
-static int dma_heap_buffer_alloc(struct dma_heap *heap, size_t len,
+static int dma_heap_buffer_alloc_fd(struct dma_heap *heap, size_t len,
 				 unsigned int fd_flags,
 				 unsigned int heap_flags)
 {
@@ -108,7 +108,7 @@ static long dma_heap_ioctl_allocate(struct file *file, void *data)
 	if (heap_allocation->heap_flags & ~DMA_HEAP_VALID_HEAP_FLAGS)
 		return -EINVAL;
 
-	fd = dma_heap_buffer_alloc(heap, heap_allocation->len,
+	fd = dma_heap_buffer_alloc_fd(heap, heap_allocation->len,
 				   heap_allocation->fd_flags,
 				   heap_allocation->heap_flags);
 	if (fd < 0)
@@ -324,3 +324,58 @@ static int dma_heap_init(void)
 	return 0;
 }
 subsys_initcall(dma_heap_init);
+
+#ifdef CONFIG_ARCH_SUN50IW10
+/*
+ * Legacy compatibility helpers for out-of-tree Allwinner BSP drivers.
+ * Upstream 6.6 removed these exported helpers and changed internal allocation
+ * to return an fd; disp2 expects a struct dma_buf *.
+ */
+struct dma_heap *dma_heap_find(const char *name)
+{
+	struct dma_heap *h;
+
+	if (!name)
+		return ERR_PTR(-EINVAL);
+
+	mutex_lock(&heap_list_lock);
+	list_for_each_entry(h, &heap_list, list) {
+		if (!strcmp(h->name, name)) {
+			mutex_unlock(&heap_list_lock);
+			return h;
+		}
+	}
+	mutex_unlock(&heap_list_lock);
+	return ERR_PTR(-ENODEV);
+}
+EXPORT_SYMBOL_GPL(dma_heap_find);
+
+struct dma_buf *dma_heap_buffer_alloc(struct dma_heap *heap, size_t len,
+				      unsigned int fd_flags,
+				      unsigned int heap_flags)
+{
+	struct dma_buf *dmabuf;
+
+	if (!heap || !heap->ops || !heap->ops->allocate)
+		return ERR_PTR(-EINVAL);
+
+	len = PAGE_ALIGN(len);
+	if (!len)
+		return ERR_PTR(-EINVAL);
+
+	dmabuf = heap->ops->allocate(heap, len, fd_flags, heap_flags);
+	if (IS_ERR(dmabuf))
+		return dmabuf;
+
+	return dmabuf;
+}
+EXPORT_SYMBOL_GPL(dma_heap_buffer_alloc);
+
+void dma_heap_buffer_free(struct dma_buf *dmabuf)
+{
+	if (!IS_ERR_OR_NULL(dmabuf))
+		dma_buf_put(dmabuf);
+}
+EXPORT_SYMBOL_GPL(dma_heap_buffer_free);
+#endif
+
