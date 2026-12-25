@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0+
+/* The KNULLI V90S and V20 boot packages contain identical sun50iw10 DTBs. */
+#include "sun50iw10p1-powkiddy-v20.dts"
+
+/ {
+	model = "Powkiddy V90S (A133P)";
+	compatible = "powkiddy,v90s", "allwinner,sun50iw10p1";
+};

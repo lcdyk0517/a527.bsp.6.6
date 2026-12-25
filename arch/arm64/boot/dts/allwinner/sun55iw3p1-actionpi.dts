@@ -21,6 +21,7 @@
 	compatible = "allwinner,a523", "arm,sun55iw3p1";
 
 	aliases {
+		darsos-panel = &panel_0;
 		pmu0 = &pmu0;
 		axp1530 = &axp1530;
 		lcd0 = &lcd0;
@@ -64,6 +65,7 @@
 	};
 
 	panel_0: panel_0@0 {
+		rotation = <90>;
 		compatible = "allwinner,panel-dsi";
 		status = "okay";
 		reg = <0>;

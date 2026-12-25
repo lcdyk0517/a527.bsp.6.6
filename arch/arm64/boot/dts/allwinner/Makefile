@@ -43,4 +43,5 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h616-x96-mate.dtb
 dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h618-orangepi-zero3.dtb
 dtb-$(CONFIG_ARCH_SUN55IW3) += sun55iw3p1-actionpi.dtb
 dtb-$(CONFIG_ARCH_SUN50IW10) += sun50iw10p1-powkiddy-v20.dtb
+dtb-$(CONFIG_ARCH_SUN50IW10) += sun50iw10p1-powkiddy-v90s.dtb
 DTC_FLAGS_sun55iw3p1-actionpi += -@

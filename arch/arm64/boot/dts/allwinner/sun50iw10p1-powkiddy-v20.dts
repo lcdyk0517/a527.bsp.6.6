@@ -124,6 +124,7 @@
 };
 
 &{/aliases} {
+	darsos-panel = &lcd0;
 	/* sunxi-pwm's probe calls of_alias_get_id(np, "pwm") on the
 	 * pwm@300a000 controller. Exact, unnumbered "pwm" aliases are ignored
 	 * by of_alias_scan(), and the SoC dtsi's pwm0 alias points at the
@@ -191,6 +192,7 @@
 };
 
 &lcd0 {
+	rotation = <0>;
 	status = "okay";
 	/* v0.18: DSI lanes are owned by &disp (pinctrl-0 = dsi4lane_pins_a).
 	 * Claiming the same group here made disp_sys_pin_set_state("lcd0","active")
