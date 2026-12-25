@@ -412,16 +412,17 @@ config JOYSTICK_SENSEHAT
 	  To compile this driver as a module, choose M here: the
 	  module will be called sensehat_joystick.
 
-config JOYSTICK_ROCKNIX
-	tristate "ROCKNIX joypad driver"
+config JOYSTICK_DARSOS
+	tristate "dArsOS joypad driver"
 	depends on IIO
 	depends on OF
 	select INPUT_FF_MEMLESS
 	help
-	  Say Y here if you want to enable the ROCKNIX joypad driver for
-	  multi-channel IIO ADC axes and GPIO buttons.
+	  Say Y here if you want to enable the dArsOS joypad driver for
+	  IIO sticks, GPIO, ADC and PWM keys, TrimUI serial controllers
+	  and optional rumble.
 
 	  To compile this driver as a module, choose M here: the
-	  module will be called rocknix-joypad.
+	  module will be called darsos-joypad.
 
 endif

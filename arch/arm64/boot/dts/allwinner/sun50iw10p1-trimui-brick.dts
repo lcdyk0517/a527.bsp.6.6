@@ -37,13 +37,8 @@
 
 / {
 	joypad {
-		compatible = "rocknix-joypad";
+		compatible = "darsos-joypad";
 		status = "okay";
-		joypad-name = "adc_gamepad";
-		joypad-bustype = <0x19>;
-		joypad-product = <0x1188>;
-		joypad-revision = <0>;
-		joypad-vendor = <0x133>;
 		poll-interval = <10>;
 
 		button-b {

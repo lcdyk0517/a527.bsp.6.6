@@ -492,29 +492,25 @@
 	};
 };
 
-/* V0.17: physical buttons (4.9 adc-joypad -> 6.6 rocknix-joypad, GPIO-only).
+/* V0.17: physical buttons (4.9 adc-joypad -> 6.6 darsos-joypad, GPIO-only).
  * V20 keys are wired to GND with pull-ups, so all GPIOs are active-low.
  * Original 4.9 banks: PD=3, PG=6, PH=7; 6.6 pio uses <&pio bank pin flags>.
  */
 &{/} {
-	adc_joystick {
-		compatible = "rocknix-joypad";
+	joypad {
+		compatible = "darsos-joypad";
 		status = "okay";
-		joypad-name = "adc_gamepad";
-		joypad-product = <0x1190>;
-		joypad-revision = <0x188>;
-		joypad-vendor = <0x133>;
 		poll-interval = <10>;
 
 		button@0 {
 			label = "Button A";
 			gpios = <&pio PH 15 GPIO_ACTIVE_LOW>;
-			linux,code = <0x130>;
+			linux,code = <0x131>;
 		};
 		button@1 {
 			label = "Button B";
 			gpios = <&pio PH 18 GPIO_ACTIVE_LOW>;
-			linux,code = <0x131>;
+			linux,code = <0x130>;
 		};
 		button@2 {
 			label = "Button X";
@@ -529,30 +525,22 @@
 		button@4 {
 			label = "DPad Left";
 			gpios = <&pio PH 12 GPIO_ACTIVE_LOW>;
-			linux,code = <0x00>;
-			linux,input-type = <0x03>;
-			linux,input-value = <0xffffffff>;
+			linux,code = <0x222>;
 		};
 		button@5 {
 			label = "DPad Right";
 			gpios = <&pio PH 9 GPIO_ACTIVE_LOW>;
-			linux,code = <0x00>;
-			linux,input-type = <0x03>;
-			linux,input-value = <0x01>;
+			linux,code = <0x223>;
 		};
 		button@6 {
 			label = "DPad Up";
 			gpios = <&pio PH 14 GPIO_ACTIVE_LOW>;
-			linux,code = <0x01>;
-			linux,input-type = <0x03>;
-			linux,input-value = <0xffffffff>;
+			linux,code = <0x220>;
 		};
 		button@7 {
 			label = "DPad Down";
 			gpios = <&pio PH 13 GPIO_ACTIVE_LOW>;
-			linux,code = <0x01>;
-			linux,input-type = <0x03>;
-			linux,input-value = <0x01>;
+			linux,code = <0x221>;
 		};
 		button@8 {
 			label = "Upper Left Button";

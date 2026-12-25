@@ -1,0 +1,64 @@
+dArsOS handheld joypad
+=======================
+
+One platform node with compatible = "darsos-joypad" registers darsos_gamepad
+(BUS_HOST, vendor 0133, product 1188, version 0). All boards expose 17 keys
+and ABS_X, ABS_Y, ABS_RX, ABS_RY in [-32768, 32767]. Unwired inputs stay
+neutral. FF_RUMBLE is exposed only with a motor.
+
+Axes
+----
+
+Omit io-channels for digital-only boards. For direct IIO channels use
+io-channel-names "x", "y" and optionally "rx", "ry". Order is immaterial.
+The driver reads processed millivolts. Each pair must be complete.
+invert-absx, invert-absy, invert-absrx and invert-absry are booleans.
+axis-half-range-mv defaults to 900. button-adc-deadzone is a radial
+deadzone in mV, smaller than the half range. poll-interval is in ms
+(default 10). Keep sticks centered when opening the device for calibration.
+
+For a single analog input with external selectors, use a channel named
+"mux". mux-axes lists the axis at each binary selector value starting at
+zero. Use one selector for two axes or two selectors for four axes.
+mux-gpios is least significant bit first. mux-settle-us defaults to 100.
+
+Keys and rumble
+---------------
+
+Each available child has one linux,code and exactly one source. GPIO keys
+use gpios. ADC keys use adc-channel (an IIO channel name) and range-mv.
+PWM keys use pwm-channel (a capture-capable PWM name) and duty-permille.
+Both intervals include the lower bound and exclude the upper bound.
+Keys sharing a channel use one sample per scan and disjoint ranges.
+A missing PWM pulse releases the key. Each capture can wait up to 10 ms.
+forward-home maps sunxi-keyboard KEY_HOME to BTN_MODE on ActionPi only.
+
+Use either rumble-gpios or a PWM named "rumble". invert-rumble makes
+full duty the idle state. Do not reuse the motor output for capture.
+
+Example with illustrative wiring:
+
+joypad {
+        compatible = "darsos-joypad";
+        io-channels = <&gpadc0 2>, <&gpadc0 3>;
+        io-channel-names = "mux", "ladder";
+        mux-gpios = <&pio PH 1 GPIO_ACTIVE_HIGH>, <&pio PH 2 GPIO_ACTIVE_HIGH>;
+        mux-axes = "x", "y", "rx", "ry";
+        pwms = <&pwm0 2 200000 0>;
+        pwm-names = "key-in";
+        rumble-gpios = <&pio PH 3 GPIO_ACTIVE_HIGH>;
+
+        a { linux,code = <BTN_EAST>; gpios = <&pio PH 4 GPIO_ACTIVE_LOW>; };
+        b { linux,code = <BTN_SOUTH>; adc-channel = "ladder"; range-mv = <0 150>; };
+        x { linux,code = <BTN_NORTH>; adc-channel = "ladder"; range-mv = <220 390>; };
+        y { linux,code = <BTN_WEST>; pwm-channel = "key-in"; duty-permille = <600 901>; };
+};
+
+Serial controllers
+------------------
+
+Enable SERIAL_DEV_BUS and SERIAL_DEV_CTRL_TTYPORT. Under each 19200 baud
+UART add one child with compatible "trimui,tsp-pad" (8 bytes) or
+"trimui,tsps-pad" (20 bytes) and joypad = <&pad> referencing the shared
+platform node. Add right-half only on the right UART. The UARTs are claimed
+by serdev. Do not start a userspace serial input bridge on these ports.

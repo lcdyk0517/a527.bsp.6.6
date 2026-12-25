@@ -15,6 +15,10 @@
 	board = "A523", "A523-PRO2-AXP717C";
 	compatible = "allwinner,a523", "arm,sun55iw3p1";
 
+	pad: joypad {
+		compatible = "darsos-joypad";
+	};
+
 	aliases {
 		darsos-panel = &panel_0;
 		pmu0 = &pmu0;
@@ -1187,6 +1191,11 @@
 	pinctrl-names = "default", "sleep";
 	pinctrl-0 = <&uart5_pins_a>;
 	pinctrl-1 = <&uart5_pins_b>;
+
+	controller {
+		compatible = "trimui,tsps-pad";
+		joypad = <&pad>;
+	};
 };
 
 &uart7 {
@@ -1194,6 +1203,12 @@
 	pinctrl-names = "default", "sleep";
 	pinctrl-0 = <&uart7_pins_a>;
 	pinctrl-1 = <&uart7_pins_b>;
+
+	controller {
+		compatible = "trimui,tsps-pad";
+		joypad = <&pad>;
+		right-half;
+	};
 };
 
 &pio {

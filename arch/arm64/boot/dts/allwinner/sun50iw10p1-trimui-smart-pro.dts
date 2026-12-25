@@ -5,6 +5,10 @@
 / {
 	model = "TrimUI Smart Pro";
 	compatible = "trimui,smart-pro", "allwinner,sun50iw10p1";
+
+	pad: joypad {
+		compatible = "darsos-joypad";
+	};
 	trimui_battery: axp2202-parameter {
 		select = "battery-model";
 		battery-model {
@@ -41,8 +45,23 @@
 &uart3_pins_b { pins = "PD15"; };
 &uart4_pins_a { pins = "PD19"; };
 &uart4_pins_b { pins = "PD19"; };
-&uart3 { status = "okay"; };
-&uart4 { status = "okay"; };
+&uart3 {
+	status = "okay";
+
+	controller {
+		compatible = "trimui,tsp-pad";
+		joypad = <&pad>;
+		right-half;
+	};
+};
+&uart4 {
+	status = "okay";
+
+	controller {
+		compatible = "trimui,tsp-pad";
+		joypad = <&pad>;
+	};
+};
 
 &pio {
 	controller-enable {

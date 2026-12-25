@@ -103,32 +103,15 @@
 	};
 
 	joypad {
-		compatible = "rocknix-joypad";
+		compatible = "darsos-joypad";
 		pwms = <&pwm0 4 200000 0>;
-		pwm-names = "enable";
-		rumble-boost-weak = <0>;
-		rumble-boost-strong = <0>;
-		joypad-name = "adc_gamepad";
-		joypad-bustype = <0x19>;
-		joypad-product = <0x1188>;
-		joypad-revison = <0x188>;
-		joypad-vendor = <0x133>;
+		pwm-names = "rumble";
+		forward-home;
 		status = "okay";
 		io-channels = <&gpadc0 2>, <&gpadc0 3>,
 			      <&gpadc0 4>, <&gpadc0 5>;
 		io-channel-names = "rx", "ry", "x", "y";
-		button-adc-scale = <1>;
 		button-adc-deadzone = <64>;
-		button-adc-fuzz = <32>;
-		button-adc-flat = <32>;
-		abs_x-p-tuning = <100>;
-		abs_x-n-tuning = <100>;
-		abs_y-p-tuning = <100>;
-		abs_y-n-tuning = <100>;
-		abs_rx-p-tuning = <100>;
-		abs_rx-n-tuning = <100>;
-		abs_ry-p-tuning = <100>;
-		abs_ry-n-tuning = <100>;
 		poll-interval = <20>;
 		invert-absx;
 		invert-absrx;
