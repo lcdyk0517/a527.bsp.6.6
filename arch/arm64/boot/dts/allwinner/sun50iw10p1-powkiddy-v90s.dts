@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0+
-#include "sun50iw10p1-powkiddy-v20.dts"
+/dts-v1/;
+#include "sun50iw10p1-powkiddy.dtsi"
 
 / {
 	model = "Powkiddy V90S (A133P)";

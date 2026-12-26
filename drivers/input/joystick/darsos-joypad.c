@@ -26,6 +26,7 @@ static const u16 buttons[] = {
 	BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR,
 	BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START, BTN_MODE, BTN_THUMBL,
 	BTN_THUMBR, BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT,
+	BTN_TRIGGER_HAPPY1,
 };
 static const u16 axes[] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
 static const char * const axis_names[] = { "x", "y", "rx", "ry" };
@@ -312,6 +313,7 @@ static int setup_sticks(struct joypad *pad)
 	struct device *dev = pad->dev;
 	struct device_node *np = dev->of_node;
 	struct iio_channel *shared = NULL;
+	struct gpio_desc *enable;
 	const char *name;
 	char prop[20];
 	int i, n, idx;
@@ -332,6 +334,9 @@ static int setup_sticks(struct joypad *pad)
 		n = of_property_count_strings(np, "mux-axes");
 		if ((n != 2 && n != 4) || pad->mux->ndescs != (n == 4 ? 2 : 1))
 			return -EINVAL;
+		enable = devm_gpiod_get_optional(dev, "mux-enable", GPIOD_OUT_HIGH);
+		if (IS_ERR(enable))
+			return PTR_ERR(enable);
 		shared = devm_iio_channel_get(dev, "mux");
 		if (IS_ERR(shared))
 			return PTR_ERR(shared);
@@ -558,11 +563,11 @@ struct pad_port {
 
 static const s8 key_bits[2][2][ARRAY_SIZE(buttons)] = {
 	{
-		{ -1, -1, -1, -1, 0, -1, 1, -1, -1, -1, 7, -1, -1, 2, 5, 3, 4 },
-		{ 4, 5, 2, 3, -1, 0, -1, 1, 6, 7, -1, -1, -1, -1, -1, -1, -1 },
+		{ -1, -1, -1, -1, 0, -1, 1, -1, -1, -1, 7, -1, -1, 2, 5, 3, 4, -1 },
+		{ 4, 5, 2, 3, -1, 0, -1, 1, 6, 7, -1, -1, -1, -1, -1, -1, -1, -1 },
 	}, {
-		{ -1, -1, -1, -1, 10, -1, 12, -1, -1, -1, 16, 14, -1, 4, 5, 6, 7 },
-		{ 0, 8, 1, 9, -1, 11, -1, 13, 2, 3, -1, -1, 15, -1, -1, -1, -1 },
+		{ -1, -1, -1, -1, 10, -1, 12, -1, -1, -1, 16, 14, -1, 4, 5, 6, 7, -1 },
+		{ 0, 8, 1, 9, -1, 11, -1, 13, 2, 3, -1, -1, 15, -1, -1, -1, -1, -1 },
 	},
 };
 

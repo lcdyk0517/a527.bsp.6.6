@@ -1,0 +1,631 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * Powkiddy V20 and V90S (Allwinner A133P / sun50iw10p1) Linux 6.6 bring-up DTS.
+ * v0.13: add PMIC (AXP2202) + regulators, PWM backlight, RGP35_NV3051
+ * 640x480 MIPI-DSI panel and disp2 display controller.
+ */
+
+
+#include "sun50iw10p1.dtsi"
+
+/ {
+	/* Unmodified gauge model from the V20 stock sun50iw10 DTB. */
+	v20_battery_params: axp2202-parameter {
+		select = "battery-model";
+		battery-model {
+			parameter = [
+				01 f5 40 00 1b 1e 28 0f 0c 1e 32 02 14 05 0a 04
+				74 fb c8 0d a7 10 37 fb 46 01 ea 06 72 06 37 06
+				1c 0a fb 0f c0 0f 8a 0a 53 0f 14 0f 09 04 f5 04
+				e1 09 cd 0e b4 0e aa 09 99 0e 7f 0e 79 04 6e 04
+				63 09 58 0e 4b 0e 49 09 42 51 27 24 1c 0b 12 07
+				c5 98 7e 66 4e 44 38 1a 12 0a f6 00 00 f6 00 f6
+				00 fb 00 00 fb 00 00 fb 00 00 f6 00 00 f6 00 f6
+				00 fb 00 00 fb 00 00 fb 00 00 f6 00 00 f6 00 f6
+			];
+		};
+	};
+
+	chosen {
+		bootargs = "console=ttyS0,115200n8 earlycon=uart8250,mmio32,0x05000000 loglevel=8";
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&sdc0 {
+	status = "okay";
+	cd-gpios = <&pio PF 6 GPIO_ACTIVE_LOW>;
+	no-sdio;
+	no-mmc;
+};
+
+/* USB0 is a host port: the RTL8821CU Wi-Fi dongle goes there. The bring-up
+ * had it as a device port (ADB), with the host controllers off so that they
+ * do not claim the shared OTG PHY; in host-only mode the device controller is
+ * the one to keep off. VBUS comes from the PMIC's drivevbus, as in the stock
+ * firmware's tree (ehci0/ohci0 turn it on while they run).
+ * USB1 is a dedicated host. The stock sun50iw10 DTB switches its
+ * fixed 5 V rail with PL8 on the always-on GPIO controller.
+ */
+&usbc0 {
+	status = "okay";
+	usb_port_type = <1>;
+};
+
+&udc {
+	status = "disabled";
+};
+
+/ {
+	reg_usb1_vbus: usb1-vbus {
+		compatible = "regulator-fixed";
+		regulator-name = "usb1-vbus";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-enable-ramp-delay = <1000>;
+		gpio = <&r_pio PL 8 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+};
+
+&usbc1 {
+	status = "okay";
+};
+
+&ehci0 {
+	status = "okay";
+	drvvbus-supply = <&reg_drivevbus>;
+};
+
+&ohci0 {
+	status = "okay";
+	drvvbus-supply = <&reg_drivevbus>;
+};
+
+&ehci1 {
+	status = "okay";
+	drvvbus-supply = <&reg_usb1_vbus>;
+};
+
+&ohci1 {
+	status = "okay";
+	drvvbus-supply = <&reg_usb1_vbus>;
+};
+
+/* ------------------------------------------------------------------ */
+/* v0.13: display + backlight + PMIC                                  */
+/* ------------------------------------------------------------------ */
+
+/* PWM0 on PD23 drives the LCD backlight (4.9: lcd_pwm_ch = 0, 50 kHz). */
+&pio {
+	pwm0_pins_a: pwm0-pins-a {
+		pins = "PD23";
+		function = "pwm0";
+	};
+
+	pwm0_pins_b: pwm0-pins-b {
+		pins = "PD23";
+		function = "gpio_in";
+	};
+};
+
+&pwm0 {
+	pinctrl-names = "active", "sleep";
+	pinctrl-0 = <&pwm0_pins_a>;
+	pinctrl-1 = <&pwm0_pins_b>;
+	status = "okay";
+};
+
+&{/aliases} {
+	darsos-panel = &lcd0;
+	/* sunxi-pwm's probe calls of_alias_get_id(np, "pwm") on the
+	 * pwm@300a000 controller. Exact, unnumbered "pwm" aliases are ignored
+	 * by of_alias_scan(), and the SoC dtsi's pwm0 alias points at the
+	 * child pwm0@300a010, so redirect the numbered pwm0 alias to the
+	 * controller. Channel child nodes are still resolved via sunxi-pwms.
+	 */
+	pwm0 = &pwm;
+	/* The driver numbers controllers consecutively, not by channel. */
+	pwm1 = &s_pwm;
+};
+
+&disp {
+	/* disp2's legacy pwm_request() is adapted to pwm_get() in 6.6;
+	 * link PWM0 here (channel 0, 50 kHz, normal polarity).
+	 */
+	pwms = <&pwm 0 50000 0>;
+
+	/* v0.15: 6.6 fb_top.c reads framebuffer boot parameters as DT
+	 * properties on the disp node (fb_num/fb_format/fbN_map/fbN_width/
+	 * fbN_height). 640x480 RGB888 on display0, UI channel 1, layer 0.
+	 */
+	fb_num = <1>;
+	fb_format = <0>;
+	/* v0.21: quiet FB debug logs (they print via KERN_ERR when fb_debug=1) */
+	fb_debug = <0>;
+	fb0_map = <0 1 0 16>;
+	fb0_width = <640>;
+	fb0_height = <480>;
+
+	/* v0.15: lcd_regulator_get_wrap() calls regulator_get(dev, name)
+	 * with the 4.9 lcd_power strings; bind them as supplies here.
+	 */
+	axp2202-cldo1-supply = <&reg_cldo1>;
+	axp2202-bldo3-supply = <&reg_bldo3>;
+	axp2202-bldo1-supply = <&reg_bldo1>;
+	axp2202-aldo2-supply = <&reg_aldo2>;
+
+	/* v0.15: wait for pio (pinctrl) before disp probes, otherwise
+	 * lcd_gpio_0/lcd_bl_en parsing gets -EPROBE_DEFER and is discarded.
+	 * v0.16: use the DSI pin group, NOT pwm0_pins_a: if disp claims PD23
+	 * then pwm0 child's pinctrl_select_state(active) fails with -EBUSY,
+	 * leaving the backlight PWM disabled.
+	 */
+	pinctrl-names = "default";
+	pinctrl-0 = <&dsi4lane_pins_a>;
+	/* v0.18: use pll-periph0-2x (1.2GHz) as TCON LCD0 parent instead of
+	 * pll-video0-4x. Video PLL minimum is 288MHz, so it cannot produce the
+	 * 150MHz TCON clock needed for 25MHz dclk (6x DSI divider). 1.2GHz / 8
+	 * = 150MHz exact.
+	 */
+	assigned-clocks = <&ccu CLK_TCON_LCD0>;
+	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_2X>;
+	status = "okay";
+
+	/* Required by parser_disp_init_para() in 6.6 dev_disp.c; values
+	 * follow the 4.9 V20 DTS (screen0 = LCD, screen1 unused).
+	 */
+	disp_init_enable = <1>;
+	disp_mode = <0>;
+	display_device_num = <1>;
+	screen0_output_type = <1>;
+	screen0_output_mode = <4>;
+	screen1_output_type = <0>;
+	chn_cfg_mode = <1>;
+};
+
+&lcd0 {
+	rotation = <0>;
+	status = "okay";
+	/* v0.18: DSI lanes are owned by &disp (pinctrl-0 = dsi4lane_pins_a).
+	 * Claiming the same group here made disp_sys_pin_set_state("lcd0","active")
+	 * fail with -EBUSY; the pins are already muxed by &disp.
+	 */
+
+	lcd_used = <1>;
+	lcd_driver_name = "RGP35_NV3051";
+	lcd_if = <4>;			/* MIPI-DSI */
+	lcd_x = <640>;
+	lcd_y = <480>;
+	lcd_width = <70>;
+	lcd_height = <53>;
+	lcd_backlight = <50>;
+	lcd_pwm_used = <1>;
+	lcd_pwm_ch = <0>;
+	lcd_pwm_freq = <50000>;
+	lcd_pwm_pol = <0>;
+	lcd_pwm_max_limit = <255>;
+	lcd_dclk_freq = <25>;
+	lcd_hbp = <100>;
+	lcd_ht = <825>;
+	lcd_hspw = <20>;
+	lcd_vbp = <16>;
+	lcd_vt = <514>;
+	lcd_vspw = <4>;
+	lcd_dsi_if = <0>;
+	lcd_dsi_lane = <4>;
+	lcd_dsi_format = <0>;
+	lcd_dsi_te = <0>;
+	lcd_dsi_eotp = <0>;
+	lcd_frm = <0>;
+	lcd_io_phase = <0>;
+	lcd_gamma_en = <0>;
+	lcd_bright_curve_en = <0>;
+	lcd_cmap_en = <0>;
+	deu_mode = <0>;
+	lcdgamma4iep = <0x16>;
+	smart_color = <0x5a>;
+	lcd_power = "axp2202-cldo1";
+	lcd_power1 = "axp2202-bldo3";
+	lcd_power2 = "axp2202-bldo1";
+	lcd_power3 = "axp2202-aldo2";
+	lcd_gpio_0 = <&pio PD 22 GPIO_ACTIVE_HIGH>;	/* panel reset */
+	lcd_gpio_1 = <&pio PE 0 GPIO_ACTIVE_HIGH>;
+	lcd_bl_en = <&pio PB 8 GPIO_ACTIVE_HIGH>;
+	lcd_bl_0_percent = <0>;
+	lcd_bl_100_percent = <100>;
+};
+
+/* AXP2202 PMIC on s_twi0 (twi6) at 0x34; NMI input 0 is active low. */
+&twi6 {
+	pinctrl-1 = <&s_twi0_pins_b>;
+	status = "okay";
+	clock-frequency = <200000>;
+
+	pmu@34 {
+		compatible = "x-powers,axp2202";
+		reg = <0x34>;
+		status = "okay";
+		interrupt-parent = <&nmi_intc>;
+		interrupts = <0 IRQ_TYPE_LEVEL_LOW>;
+		pmu_irq_wakeup = <1>;
+		x-powers,drive-vbus-en;
+		wakeup-source;
+
+		usb-power-supply {
+			compatible = "x-powers,axp2202-usb-power-supply";
+			status = "okay";
+			pmu_usbpc_vol = <4600>;
+			pmu_usbpc_cur = <500>;
+			pmu_usbad_vol = <4000>;
+			pmu_usbad_cur = <2000>;
+			wakeup_usb_in;
+			wakeup_usb_out;
+		};
+
+		powerkey {
+			status = "okay";
+			compatible = "x-powers,axp2101-pek";
+			pmu_powkey_off_time = <6000>;
+			pmu_powkey_off_func = <0>;
+			pmu_powkey_off_en = <1>;
+			pmu_powkey_long_time = <1500>;
+			pmu_powkey_on_time = <512>;
+			wakeup_rising;
+			wakeup_falling;
+		};
+
+		bat-power-supply {
+			compatible = "x-powers,axp2202-bat-power-supply";
+			param = <&v20_battery_params>;
+			status = "okay";
+			pmu_chg_ic_temp = <0>;
+			pmu_battery_rdc = <147>;
+			pmu_battery_cap = <3000>;
+			pmu_runtime_chgcur = <2000>;
+			pmu_suspend_chgcur = <2000>;
+			pmu_shutdown_chgcur = <2000>;
+			pmu_init_chgvol = <4200>;
+			pmu_battery_warning_level1 = <15>;
+			pmu_battery_warning_level2 = <0>;
+			pmu_chgled_func = <0>;
+			pmu_chgled_type = <0>;
+			pmu_bat_temp_enable = <0>;
+			pmu_jetia_en = <0>;
+			pmu_bat_charge_ltf = <1105>;
+			pmu_bat_charge_htf = <141>;
+			pmu_bat_shutdown_ltf = <1381>;
+			pmu_bat_shutdown_htf = <89>;
+			pmu_jetia_cool = <722>;
+			pmu_jetia_warm = <196>;
+			pmu_jcool_ifall = <1>;
+			pmu_jwarm_ifall = <1>;
+			pmu_bat_temp_para1 = <2814>;
+			pmu_bat_temp_para2 = <2202>;
+			pmu_bat_temp_para3 = <1737>;
+			pmu_bat_temp_para4 = <1381>;
+			pmu_bat_temp_para5 = <1105>;
+			pmu_bat_temp_para6 = <890>;
+			pmu_bat_temp_para7 = <722>;
+			pmu_bat_temp_para8 = <484>;
+			pmu_bat_temp_para9 = <332>;
+			pmu_bat_temp_para10 = <233>;
+			pmu_bat_temp_para11 = <196>;
+			pmu_bat_temp_para12 = <166>;
+			pmu_bat_temp_para13 = <141>;
+			pmu_bat_temp_para14 = <121>;
+			pmu_bat_temp_para15 = <89>;
+			pmu_bat_temp_para16 = <66>;
+			wakeup_bat_out;
+		};
+
+		regulators {
+			reg_dcdc1: dcdc1 {
+				regulator-name = "axp2202-dcdc1";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x177fa0>;
+				regulator-ramp-delay = <0xfa>;
+				regulator-enable-ramp-delay = <0x3e8>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			dcdc2 {
+				regulator-name = "axp2202-dcdc2";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x33e140>;
+				regulator-ramp-delay = <0xfa>;
+				regulator-enable-ramp-delay = <0x3e8>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			dcdc3 {
+				regulator-name = "axp2202-dcdc3";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x1c1380>;
+				regulator-ramp-delay = <0xfa>;
+				regulator-enable-ramp-delay = <0x3e8>;
+				regulator-always-on;
+			};
+
+			dcdc4 {
+				regulator-name = "axp2202-dcdc4";
+				regulator-min-microvolt = <0xf4240>;
+				regulator-max-microvolt = <0x387520>;
+				regulator-ramp-delay = <0xfa>;
+				regulator-enable-ramp-delay = <0x3e8>;
+			};
+
+			rtcldo {
+				regulator-name = "axp2202-rtcldo";
+				regulator-min-microvolt = <0x1b7740>;
+				regulator-max-microvolt = <0x1b7740>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			aldo1 {
+				regulator-name = "axp2202-aldo1";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+			};
+
+			reg_aldo2: aldo2 {
+				regulator-name = "axp2202-aldo2";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			aldo3 {
+				regulator-name = "axp2202-aldo3";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+
+			reg_aldo4: aldo4 {
+				regulator-name = "axp2202-aldo4";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+
+			reg_bldo1: bldo1 {
+				regulator-name = "axp2202-bldo1";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			bldo2 {
+				regulator-name = "axp2202-bldo2";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			reg_bldo3: bldo3 {
+				regulator-name = "axp2202-bldo3";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+			};
+
+			bldo4 {
+				regulator-name = "axp2202-bldo4";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+			};
+
+			reg_cldo1: cldo1 {
+				regulator-name = "axp2202-cldo1";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+			};
+
+			cldo2 {
+				regulator-name = "axp2202-cldo2";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+			};
+
+			cldo3 {
+				regulator-name = "axp2202-cldo3";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-ramp-delay = <0x9c4>;
+				regulator-enable-ramp-delay = <0x3e8>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			cldo4 {
+				regulator-name = "axp2202-cldo4";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x3567e0>;
+				regulator-enable-ramp-delay = <0x3e8>;
+			};
+
+			cpusldo {
+				regulator-name = "axp2202-cpusldo";
+				regulator-min-microvolt = <0x7a120>;
+				regulator-max-microvolt = <0x155cc0>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			reg_vmid: vmid {
+				regulator-name = "axp2202-vmid";
+				regulator-enable-ramp-delay = <1000>;
+			};
+
+			/* 5 V for what is plugged into USB0, as in the stock firmware's tree */
+			reg_drivevbus: drivevbus {
+				regulator-name = "axp2202-drivevbus";
+				regulator-enable-ramp-delay = <1000>;
+				drivevbusin-supply = <&reg_vmid>;
+			};
+		};
+	};
+};
+
+/* Shared physical buttons.
+ * V20 keys are wired to GND with pull-ups, so all GPIOs are active-low.
+ * Original 4.9 banks: PD=3, PG=6, PH=7; 6.6 pio uses <&pio bank pin flags>.
+ */
+&{/} {
+	pad: joypad {
+		compatible = "darsos-joypad";
+		status = "okay";
+		poll-interval = <10>;
+
+		button@0 {
+			label = "Button A";
+			gpios = <&pio PH 15 GPIO_ACTIVE_LOW>;
+			linux,code = <0x131>;
+		};
+		button@1 {
+			label = "Button B";
+			gpios = <&pio PH 18 GPIO_ACTIVE_LOW>;
+			linux,code = <0x130>;
+		};
+		button@2 {
+			label = "Button X";
+			gpios = <&pio PD 19 GPIO_ACTIVE_LOW>;
+			linux,code = <0x133>;
+		};
+		button@3 {
+			label = "Button Y";
+			gpios = <&pio PH 16 GPIO_ACTIVE_LOW>;
+			linux,code = <0x134>;
+		};
+		button@4 {
+			label = "DPad Left";
+			gpios = <&pio PH 12 GPIO_ACTIVE_LOW>;
+			linux,code = <0x222>;
+		};
+		button@5 {
+			label = "DPad Right";
+			gpios = <&pio PH 9 GPIO_ACTIVE_LOW>;
+			linux,code = <0x223>;
+		};
+		button@6 {
+			label = "DPad Up";
+			gpios = <&pio PH 14 GPIO_ACTIVE_LOW>;
+			linux,code = <0x220>;
+		};
+		button@7 {
+			label = "DPad Down";
+			gpios = <&pio PH 13 GPIO_ACTIVE_LOW>;
+			linux,code = <0x221>;
+		};
+		button@8 {
+			label = "Upper Left Button";
+			gpios = <&pio PG 10 GPIO_ACTIVE_LOW>;
+			linux,code = <0x136>;
+		};
+		button@9 {
+			label = "Upper Right Button";
+			gpios = <&pio PG 8 GPIO_ACTIVE_LOW>;
+			linux,code = <0x137>;
+		};
+		button@10 {
+			label = "Lower Left Button";
+			gpios = <&pio PG 11 GPIO_ACTIVE_LOW>;
+			linux,code = <0x138>;
+		};
+		button@11 {
+			label = "Lower Right Button";
+			gpios = <&pio PG 9 GPIO_ACTIVE_LOW>;
+			linux,code = <0x139>;
+		};
+		button@12 {
+			label = "Select Button";
+			gpios = <&pio PD 14 GPIO_ACTIVE_LOW>;
+			linux,code = <0x13a>;
+		};
+		button@13 {
+			label = "Start Button";
+			gpios = <&pio PD 15 GPIO_ACTIVE_LOW>;
+			linux,code = <0x13b>;
+		};
+		button@14 {
+			label = "Mode";
+			gpios = <&pio PD 13 GPIO_ACTIVE_LOW>;
+			linux,code = <0x13c>;
+		};
+	};
+};
+
+/* v0.21: GE8300 GPU OPP/DVFS config from 4.9 board.dts */
+&gpu {
+	gpu_idle = <0>;
+	dvfs_status = <1>;
+	pll_rate = <504000>;
+	independent_power = <0>;
+	operating-points = <
+		/* KHz    uV */
+		504000 950000
+		472500 950000
+		441000 950000
+		252000 950000
+	>;
+};
+
+/* V0.19: A133 internal audio codec (AAUDIO + MACH), speaker PA on PH6 */
+&codec {
+	status = "okay";
+	/* External PMIC supplies: AVCC=ALDO4 1.8V, CPVDD/DVCC=CLDO1 1.8V (from 4.9 DTS) */
+	avcc-external;
+	avcc-vol = <1800000>;
+	avcc-supply = <&reg_aldo4>;
+	dvcc-external;
+	dvcc-vol = <1800000>;
+	dvcc-supply = <&reg_cldo1>;
+	/* Digital/analog volumes: full-scale for bring-up, ALSA mixer can adjust later */
+	adc-dig-vol-l = <0xff>;
+	adc-dig-vol-r = <0xff>;
+	mic1-vol = <0x1f>;
+	mic2-vol = <0x1f>;
+	/* NOTE: driver converts property to raw register via (63 - val); raw DVOL=0 is 0dB max.
+	 * Property value 63 -> raw 0 -> 0dB; ALSA control "DAC digital volume" then shows 63 (max).
+	 */
+	dac-dig-vol = <63>;
+	dac-dig-vol-l = <0xff>;
+	dac-dig-vol-r = <0xff>;
+	lineout-vol = <0x1f>;
+	hp-vol = <0>;
+	/* Speaker PA enable: PH6 active-high, 120ms delay (4.9 gpio-spk) */
+	pa-pin-max = <1>;
+	pa-pin-0 = <&pio PH 6 GPIO_ACTIVE_HIGH>;
+	pa-cfg-mode-0 = <0>;
+	pa-pin-level-0 = <1>;
+	pa-pin-msleep-0 = <120>;
+};
+
+&codec_plat {
+	status = "okay";
+};
+
+&codec_mach {
+	status = "okay";
+};

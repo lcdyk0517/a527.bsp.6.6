@@ -2,7 +2,7 @@ dArsOS handheld joypad
 =======================
 
 One platform node with compatible = "darsos-joypad" registers darsos_gamepad
-(BUS_HOST, vendor 0133, product 1188, version 0). All boards expose 17 keys
+(BUS_HOST, vendor 0133, product 1188, version 0). All boards expose 18 keys (including BTN_TRIGGER_HAPPY1)
 and ABS_X, ABS_Y, ABS_RX, ABS_RY in [-32768, 32767]. Unwired inputs stay
 neutral. FF_RUMBLE is exposed only with a motor.
 
@@ -21,12 +21,14 @@ For a single analog input with external selectors, use a channel named
 "mux". mux-axes lists the axis at each binary selector value starting at
 zero. Use one selector for two axes or two selectors for four axes.
 mux-gpios is least significant bit first. mux-settle-us defaults to 100.
+Optional mux-enable-gpios is asserted while the pad is active.
 
 Keys and rumble
 ---------------
 
 Each available child has one linux,code and exactly one source. GPIO keys
-use gpios. ADC keys use adc-channel (an IIO channel name) and range-mv.
+use gpios.
+ADC keys use adc-channel (an IIO channel name) and range-mv.
 PWM keys use pwm-channel (a capture-capable PWM name) and duty-permille.
 Both intervals include the lower bound and exclude the upper bound.
 Keys sharing a channel use one sample per scan and disjoint ranges.
