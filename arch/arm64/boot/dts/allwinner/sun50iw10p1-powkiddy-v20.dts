@@ -82,8 +82,6 @@
 
 &lcd0 {
 	lcd_pwm_name = "backlight";
-	/* 25 MHz / (825 pixels x 505 lines) = 60.006 Hz. */
-	lcd_vt = <505>;
 };
 
 /* Restore the AXP2202 bus in resume_noirq before the wake IRQ is unmasked. */

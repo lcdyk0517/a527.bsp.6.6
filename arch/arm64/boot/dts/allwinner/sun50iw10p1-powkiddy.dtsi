@@ -229,7 +229,8 @@
 	lcd_ht = <825>;
 	lcd_hspw = <20>;
 	lcd_vbp = <16>;
-	lcd_vt = <514>;
+	/* V20 and V90S use 25 MHz / (825 pixels x 505 lines) = 60.006 Hz. */
+	lcd_vt = <505>;
 	lcd_vspw = <4>;
 	lcd_dsi_if = <0>;
 	lcd_dsi_lane = <4>;
