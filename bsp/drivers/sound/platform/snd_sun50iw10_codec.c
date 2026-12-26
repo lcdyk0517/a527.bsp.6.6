@@ -68,23 +68,26 @@ static struct audio_reg_label sunxi_reg_labels[] = {
 };
 static struct audio_reg_group sunxi_reg_group = REG_GROUP(sunxi_reg_labels);
 
-struct sample_rate {
-	unsigned int samplerate;
-	unsigned int rate_bit;
+/* 12 and 24 kHz have no standard ALSA rate bit. Constrain the KNOT
+ * mask to the discrete FIFO rates during negotiation.
+ */
+static const unsigned int sunxi_rates[] = {
+	8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000,
+	96000, 192000,
 };
-static const struct sample_rate sunxi_sample_rate_conv[] = {
-	{8000,   5},
-	{11025,  4},
-	{12000,  4},
-	{16000,  3},
-	{22050,  2},
-	{24000,  2},
-	{32000,  1},
-	{44100,  0},
-	{48000,  0},
-	{96000,  7},
-	{192000, 6},
+
+static const struct snd_pcm_hw_constraint_list sunxi_rate_constraints = {
+	.count = ARRAY_SIZE(sunxi_rates),
+	.list = sunxi_rates,
 };
+
+static int sunxi_codec_dai_startup(struct snd_pcm_substream *substream,
+				   struct snd_soc_dai *dai)
+{
+	return snd_pcm_hw_constraint_list(substream->runtime, 0,
+					  SNDRV_PCM_HW_PARAM_RATE,
+					  &sunxi_rate_constraints);
+}
 
 static int snd_sunxi_clk_init(struct platform_device *pdev, struct sunxi_codec_clk *clk);
 static void snd_sunxi_clk_exit(struct sunxi_codec_clk *clk);
@@ -119,12 +122,25 @@ static int sunxi_codec_dai_hw_params(struct snd_pcm_substream *substream,
 				     struct snd_pcm_hw_params *params,
 				     struct snd_soc_dai *dai)
 {
-	int i;
+	/* DAC_FS and ADC_FS encodings in sunxi_rates order. */
+	static const unsigned int rate_bits[] = { 5, 4, 4, 3, 2, 2, 1, 0, 0, 7, 6 };
+	unsigned int rate = params_rate(params);
+	unsigned int i;
 	struct snd_soc_component *component = dai->component;
 	struct sunxi_codec *codec = snd_soc_component_get_drvdata(component);
 	struct regmap *regmap = codec->mem.regmap;
 
 	SND_LOG_DEBUG("\n");
+
+	static_assert(ARRAY_SIZE(rate_bits) == ARRAY_SIZE(sunxi_rates));
+	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE && rate > 48000)
+		return -EINVAL;
+
+	for (i = 0; i < ARRAY_SIZE(sunxi_rates); i++)
+		if (sunxi_rates[i] == rate)
+			break;
+	if (i == ARRAY_SIZE(sunxi_rates))
+		return -EINVAL;
 
 	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
 		goto playback;
@@ -153,11 +169,8 @@ playback:
 	}
 
 	/* set rate */
-	for (i = 0; i < ARRAY_SIZE(sunxi_sample_rate_conv); i++)
-		if (sunxi_sample_rate_conv[i].samplerate == params_rate(params))
-			break;
 	regmap_update_bits(regmap, SUNXI_DAC_FIFOC, 0x7 << DAC_FS,
-			   sunxi_sample_rate_conv[i].rate_bit << DAC_FS);
+			   rate_bits[i] << DAC_FS);
 
 	/* set channels */
 	switch (params_channels(params)) {
@@ -204,11 +217,8 @@ capture:
 	}
 
 	/* set rate */
-	for (i = 0; i < ARRAY_SIZE(sunxi_sample_rate_conv); i++)
-		if (sunxi_sample_rate_conv[i].samplerate == params_rate(params))
-			break;
 	regmap_update_bits(regmap, SUNXI_ADC_FIFOC, 0x7 << ADC_FS,
-			   sunxi_sample_rate_conv[i].rate_bit << ADC_FS);
+			   rate_bits[i] << ADC_FS);
 
 	/* set channels */
 	/* HACK: nothing todo */
@@ -308,6 +318,7 @@ static int sunxi_codec_dai_trigger(struct snd_pcm_substream *substream, int cmd,
 }
 
 static const struct snd_soc_dai_ops sunxi_codec_dai_ops = {
+	.startup	= sunxi_codec_dai_startup,
 	.set_pll	= sunxi_codec_dai_set_pll,
 	.hw_params	= sunxi_codec_dai_hw_params,
 	.prepare	= sunxi_codec_dai_prepare,
@@ -321,8 +332,11 @@ static struct snd_soc_dai_driver sunxi_codec_dai = {
 		.stream_name	= "Playback",
 		.channels_min	= 1,
 		.channels_max	= 2,
-		.rates		= SNDRV_PCM_RATE_8000_192000
-				| SNDRV_PCM_RATE_KNOT,
+		.rates		= SNDRV_PCM_RATE_8000_48000 |
+				  SNDRV_PCM_RATE_96000 | SNDRV_PCM_RATE_192000 |
+				  SNDRV_PCM_RATE_KNOT,
+		.rate_min	= 8000,
+		.rate_max	= 192000,
 		.formats	= SNDRV_PCM_FMTBIT_S16_LE
 				| SNDRV_PCM_FMTBIT_S24_LE
 				| SNDRV_PCM_FMTBIT_S32_LE,
@@ -331,8 +345,9 @@ static struct snd_soc_dai_driver sunxi_codec_dai = {
 		.stream_name	= "Capture",
 		.channels_min	= 1,
 		.channels_max	= 2,
-		.rates		= SNDRV_PCM_RATE_8000_48000
-				| SNDRV_PCM_RATE_KNOT,
+		.rates		= SNDRV_PCM_RATE_8000_48000 | SNDRV_PCM_RATE_KNOT,
+		.rate_min	= 8000,
+		.rate_max	= 48000,
 		.formats	= SNDRV_PCM_FMTBIT_S16_LE
 				| SNDRV_PCM_FMTBIT_S24_LE
 				| SNDRV_PCM_FMTBIT_S32_LE,

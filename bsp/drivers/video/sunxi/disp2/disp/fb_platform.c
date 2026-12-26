@@ -12,6 +12,7 @@
 
 #include "fb_top.h"
 #include "fb_platform.h"
+#include "v20_kms.h"
 #include "de/disp_manager.h"
 #include "fb_g2d_rot.h"
 #include <linux/libfdt.h>
@@ -188,6 +189,53 @@ static int set_layer_config(int disp, struct disp_layer_config *config)
 	}
 	return -1;
 }
+
+#ifdef CONFIG_AW_DISP2_V20_KMS
+u32 v20_fb_base(void)
+{
+	struct fb_hw_info *info;
+	u64 base;
+
+	if (hw_private.fb_share.fb_num != 1 || !hw_private.fbs)
+		return 0;
+	info = hw_private.fbs[0];
+	if (!info || info->fb_info.map.hw_display || info->config.channel != 1 ||
+	    info->config.layer_id || info->config.info.fb.format != DISP_FORMAT_XRGB_8888 ||
+	    info->fb_info.width != 640 || info->fb_info.height != 480 ||
+	    info->size != 2 * V20_PAGE_SIZE)
+		return 0;
+
+	base = info->config.info.fb.addr[0];
+	return base > U32_MAX - 2 * V20_PAGE_SIZE + 1 ? 0 : base;
+}
+
+int v20_disp_set(u32 addr)
+{
+	struct disp_manager *mgr = disp_get_layer_manager(0);
+	struct fb_hw_info *info = hw_private.fbs[0];
+	struct disp_layer_config cfg;
+	int ret;
+
+	mutex_lock(&info->lock);
+	cfg = info->config;
+	mutex_unlock(&info->lock);
+	if (!addr) {
+		/* Refresh the backup with fb0, including its latest pan/blank. */
+		ret = mgr->set_layer_config(mgr, &cfg, 1);
+		return ret ? ret : mgr->force_set_layer_config_exit(mgr);
+	}
+
+	/* Override only the layer. Leave the fbdev allocation and pan intact. */
+	cfg.enable = true;
+	cfg.info.alpha_mode = 1;
+	cfg.info.alpha_value = 255;
+	cfg.info.fb.format = DISP_FORMAT_XRGB_8888;
+	cfg.info.fb.crop.x = 0;
+	cfg.info.fb.crop.y = 0;
+	cfg.info.fb.addr[0] = addr;
+	return mgr->force_set_layer_config(mgr, &cfg, 1);
+}
+#endif
 
 static void fb_vsync_process(u32 disp)
 {

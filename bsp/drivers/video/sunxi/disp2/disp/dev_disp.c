@@ -13,6 +13,14 @@
 #include "de/disp_lcd.h"
 #include "dev_disp.h"
 #include "fb_top.h"
+#include "v20_kms.h"
+#ifdef CONFIG_AW_DISP2_TSP_KMS_ROTATE
+#include "tsp_rot.h"
+#endif
+#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
+#include <linux/libfdt.h>
+#include <linux/of_fdt.h>
+#endif
 #include <linux/pm_runtime.h>
 #include <linux/pm_domain.h>
 #if IS_ENABLED(CONFIG_DEVFREQ_DRAM_FREQ_WITH_SOFT_NOTIFY)
@@ -2837,7 +2845,9 @@ static s32 disp_init(struct platform_device *pdev)
 #endif
 	lcd_init();
 	bsp_disp_open();
+#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
 	fb_init(pdev);
+#endif
 #if IS_ENABLED(CONFIG_AW_DISP2_COMPOSER)
 	composer_init(&g_disp_drv);
 #endif
@@ -2861,7 +2871,9 @@ static s32 disp_exit(void)
 		}
 	}
 
+#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
 	fb_exit();
+#endif
 	bsp_disp_close();
 	bsp_disp_exit(g_disp_drv.exit_mode);
 	return 0;
@@ -3456,6 +3468,84 @@ static int disp_attach_pd(struct device *dev)
 	return 0;
 }
 
+#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
+/*
+ * Called in process context after two confirmed KMS scanouts and all
+ * other layers off. Only return an exact V20 boot GUI reservation from
+ * the kernel's FDT. An old U-Boot may advertise unreserved SWIOTLB pages.
+ */
+void v20_reclaim_logo(u32 scanout)
+{
+#if defined(CONFIG_ARCH_KEEP_MEMBLOCK) && defined(CONFIG_OF_EARLY_FLATTREE)
+	const char *arg = disp_boot_para_parse_str("boot_fb0");
+	unsigned int width, height, bpp, stride;
+	u64 base, addr, size;
+	int i, count;
+	bool found = false;
+
+	if (!initial_boot_params || !arg ||
+	    !g_disp_drv.para.boot_info[0].sync || g_disp_drv.para.boot_info[1].sync ||
+	    g_disp_drv.para.boot_info[0].type != DISP_OUTPUT_TYPE_LCD ||
+	    sscanf(arg, "%llx,%x,%x,%x,%x", &base, &width, &height, &bpp, &stride) != 5 ||
+	    width != 640 || height != 480 || bpp != 32 || stride != 640 * 4 ||
+	    !base || !PAGE_ALIGNED(base) || !PAGE_ALIGNED(V20_PAGE_SIZE) ||
+	    base > U32_MAX - V20_PAGE_SIZE + 1 ||
+	    (base < (u64)scanout + V20_PAGE_SIZE && base + V20_PAGE_SIZE > scanout))
+		return;
+
+	count = fdt_num_mem_rsv(initial_boot_params);
+	for (i = 0; i < count; i++) {
+		if (fdt_get_mem_rsv(initial_boot_params, i, &addr, &size))
+			return;
+		if (addr >= base + V20_PAGE_SIZE || (addr < base && size <= base - addr))
+			continue;
+		if (found || addr != base || size != V20_PAGE_SIZE)
+			return;
+		found = true;
+	}
+	if (!found)
+		return;
+
+	for (addr = base; addr < base + V20_PAGE_SIZE; addr += PAGE_SIZE) {
+		if (!memblock_is_map_memory(addr) || !memblock_is_reserved(addr) ||
+		    !pfn_valid(PHYS_PFN(addr)) || !PageReserved(pfn_to_page(PHYS_PFN(addr))))
+			return;
+	}
+
+	if (!memblock_phys_free(base, V20_PAGE_SIZE))
+		free_reserved_area(__va(base), __va(base + V20_PAGE_SIZE), -1, "V20 boot GUI");
+#endif
+}
+
+/*
+ * VI1 layer 0 scans a full frame in physical panel orientation. The
+ * force API also disables the other layers, including the boot GUI.
+ * With no fbdev client to restore, keep those layers off on disable.
+ */
+int v20_disp_set(u32 addr, u16 width, u16 height)
+{
+	struct disp_manager *mgr = disp_get_layer_manager(0);
+	struct disp_layer_config cfg = {
+		.channel = 1, .layer_id = 0, .enable = !!addr,
+		.info = {
+			.mode = LAYER_MODE_BUFFER, .zorder = 16,
+			.alpha_mode = 1, .alpha_value = 255,
+			.screen_win = { .width = width, .height = height },
+			.fb = {
+				.addr[0] = addr,
+				.format = DISP_FORMAT_XRGB_8888,
+				.size[0] = { .width = width, .height = height },
+				.crop = { .width = (s64)width << 32,
+					  .height = (s64)height << 32 },
+				.color_space = DISP_BT601,
+			},
+		},
+	};
+
+	return mgr->force_set_layer_config(mgr, &cfg, 1);
+}
+#endif
+
 static u64 disp_dmamask = DMA_BIT_MASK(32);
 static int disp_probe(struct platform_device *pdev)
 {
@@ -3463,6 +3553,14 @@ static int disp_probe(struct platform_device *pdev)
 	int ret;
 	int counter = 0;
 
+#ifdef CONFIG_AW_DISP2_TSP_KMS_ROTATE
+	/* Defer before registering callbacks or touching any display hardware. */
+	if (of_machine_is_compatible("trimui,smart-pro")) {
+		ret = tsp_rot_link(&pdev->dev);
+		if (ret)
+			return dev_err_probe(&pdev->dev, ret, "G2D rotation unavailable\n");
+	}
+#endif
 #if IS_ENABLED(CONFIG_AW_IOMMU)
 #if defined(IOMMU_DE0_MASTOR_ID)
 	sunxi_iommu_register_fault_cb(iommu_error_cb, IOMMU_DE0_MASTOR_ID);
@@ -3665,6 +3763,21 @@ static int disp_probe(struct platform_device *pdev)
 
 	atomic_set(&g_driver_ref_count, 0);
 
+#ifdef CONFIG_AW_DISP2_V20_KMS
+	if (!ret && (IS_ENABLED(CONFIG_AW_DISP2_V20_KMS_ONLY) ||
+		     of_machine_is_compatible("powkiddy,v20")) &&
+	    g_disp_drv.mgr[0] && g_disp_drv.mgr[0]->force_set_layer_config &&
+	    g_disp_drv.mgr[0]->force_set_layer_config_exit && !disp_feat_is_using_rcq(0)) {
+		int err = v20_kms_init(&pdev->dev);
+
+		if (err) {
+			if (IS_ENABLED(CONFIG_AW_DISP2_V20_KMS_ONLY))
+				dev_err(&pdev->dev, "A133 KMS unavailable (%d)\n", err);
+			else
+				dev_warn(&pdev->dev, "V20 KMS unavailable (%d), keeping fbdev\n", err);
+		}
+	}
+#endif
 	DE_INFO("disp_probe finish\n");
 
 	return ret;
@@ -3721,9 +3834,10 @@ static int disp_blank(bool blank)
 	u32 screen_id = 0;
 	int num_screens;
 	struct disp_manager *mgr = NULL;
+	int ret __maybe_unused = -EINVAL;
+#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
 	struct fb_event event;
 	int disp_blank;
-	int ret = -EINVAL;
 
 	if (blank)
 		disp_blank = FB_BLANK_POWERDOWN;
@@ -3732,6 +3846,7 @@ static int disp_blank(bool blank)
 
 	event.info = fb_infos[0];
 	event.data = &disp_blank;
+#endif
 
 #if IS_ENABLED(CONFIG_DEVFREQ_DRAM_FREQ_WITH_SOFT_NOTIFY)
 	/* notify dramfreq module that DE will access DRAM in a short time */
@@ -3762,8 +3877,10 @@ static int disp_blank(bool blank)
 			ret = mgr->blank(mgr, blank);
 	}
 
+#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
 	if (!ret)
 		fb_notifier_call_chain(FB_EVENT_BLANK, &event);
+#endif
 
 #if IS_ENABLED(CONFIG_DEVFREQ_DRAM_FREQ_WITH_SOFT_NOTIFY)
 	/* notify dramfreq module that DE will not access DRAM any more */
@@ -3900,6 +4017,9 @@ static int disp_runtime_idle(struct device *dev)
 
 int disp_suspend(struct device *dev)
 {
+#ifdef CONFIG_AW_DISP2_V20_KMS
+	int err;
+#endif
 	u32 screen_id = 0;
 	bool runtime_suspended = false;
 	int num_screens;
@@ -3916,6 +4036,11 @@ int disp_suspend(struct device *dev)
 		DE_WARN("eink_manager is NULL\n");
 #endif
 
+#ifdef CONFIG_AW_DISP2_V20_KMS
+	err = v20_kms_suspend();
+	if (err)
+		return err;
+#endif
 	if (!g_disp_drv.dev) {
 		DE_WARN("display device is null\n");
 		return 0;
@@ -4024,7 +4149,11 @@ int disp_resume(struct device *dev)
 #endif
 	DE_INFO("finish\n");
 
+#ifdef CONFIG_AW_DISP2_V20_KMS
+	return v20_kms_resume();
+#else
 	return 0;
+#endif
 }
 
 #if IS_ENABLED(CONFIG_AW_IOMMU)
@@ -4241,6 +4370,10 @@ static void disp_shutdown(struct platform_device *pdev)
 	u32 screen_id = 0;
 	int num_screens;
 
+#ifdef CONFIG_AW_DISP2_V20_KMS
+	v20_kms_exit();
+#endif
+
 	num_screens = bsp_disp_feat_get_num_screens();
 
 	for (screen_id = 0; screen_id < num_screens; screen_id++) {
@@ -4253,6 +4386,9 @@ static void disp_shutdown(struct platform_device *pdev)
 			mgr->enable_iommu(mgr, false);
 		}
 	}
+#ifdef CONFIG_AW_DISP2_V20_KMS
+	v20_kms_release();
+#endif
 }
 
 #ifdef EINK_FLUSH_TIME_TEST

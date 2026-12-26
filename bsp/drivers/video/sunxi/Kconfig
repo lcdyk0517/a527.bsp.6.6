@@ -3,9 +3,10 @@
 #
 
 menu "Video Drivers"
-	depends on FB
+	depends on FB || (ARCH_SUN50IW10 && DRM=y && AW_PWM)
 
 config AW_FB_CONSOLE
+	depends on FB
 	bool "Framebuffer Console Support(sunxi)"
 	select FB_CFB_FILLRECT
 	select FB_CFB_COPYAREA
@@ -18,7 +19,7 @@ config AW_DISP2
 	tristate "DISP Driver Support(sunxi-disp2)"
 #	depends on (ARCH_SUNXI)
 	depends on AW_PWM
-	default y
+	default y if FB
 	select DMA_SHARED_BUFFER
 	help
 	  Display driver for sunxi based boards.
@@ -41,12 +42,14 @@ config AW_DISP2_FB_DISABLE_ROTATE
 	  Do not use framebuffer rotation
 
 config AW_DISP2_FB_ROTATION_SUPPORT
+	depends on FB
 	bool "Software rotation support"
 	depends on (AW_DISP2)
 	help
 	  Framebuffer software rotation on the top of disp2.
 
 config AW_DISP2_FB_HW_ROTATION_SUPPORT
+	depends on FB
 	bool "Hardware(G2D) rotation support"
 	depends on (AW_DISP2 && AW_G2D)
 	help
@@ -281,6 +284,7 @@ config DISP2_LCD_ESD_DETECT
 	  define panel_reset and esd_check function.
 
 config LCD_FB
+	depends on FB
 	tristate "Framebuffer implementaion without display hardware of AW"
 #	depends on (ARCH_SUNXI)
 	select FB_CFB_FILLRECT
@@ -292,6 +296,7 @@ config LCD_FB
 	  Framebuffer implementaion for LCD panel without DE and tcon
 
 config LCD_FB_ENABLE_DEFERRED_IO
+	depends on FB
 	bool "Enable LCD_FB FB_DEFERRED_IO"
 	select FB_DEFERRED_IO
 	default n

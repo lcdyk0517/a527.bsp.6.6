@@ -19,6 +19,7 @@
 #include "disp_display.h"
 #include "disp_rtwb.h"
 #include "../disp_trace.h"
+#include "../v20_kms.h"
 
 struct disp_dev_t gdisp;
 extern struct disp_drv_info g_disp_drv;
@@ -237,7 +238,9 @@ s32 disp_device_attached_and_enable(int disp_mgr, int disp_dev,
 			if (config->type == DISP_OUTPUT_TYPE_LCD)
 				disp_delay_ms(1000);
 
+#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
 			platform_fb_adjust_output_size(mgr->disp, config->type, config->mode);
+#endif
 			ret = mgr->device->enable(mgr->device);
 			DE_WARN("attached %s, mgr%d<-->dev%d\n",
 				(ret == 0) ? "ok" : "fail",
@@ -865,11 +868,38 @@ s32 bsp_disp_get_health_info(u32 disp, struct disp_health_info *info)
 }
 #endif
 
+#ifdef CONFIG_AW_DISP2_V20_KMS
+/*
+ * Once scanout is active only the base address changes. Push disp2's
+ * shadow registers before the next vblank, then request a double-buffer
+ * load. Leave busy frames for the normal IRQ path. This does not advance
+ * the compositor timeline or signal a DRM event.
+ */
+void v20_kms_stage(void)
+{
+	struct disp_screen_t *screen = &gdisp.screen[0];
+	unsigned long flags;
+
+	spin_lock_irqsave(&screen->flag_lock, flags);
+	if (!screen->have_cfg_reg && !screen->cfg_cnt) {
+		disp_al_manager_update_regs(0);
+		disp_al_manager_sync(0);
+		disp_al_manager_update_regs(0);
+	}
+	spin_unlock_irqrestore(&screen->flag_lock, flags);
+}
+#endif
+
 void sync_event_proc(u32 disp, bool timeout)
 {
 	int ret;
 	unsigned long flags;
 
+#ifdef CONFIG_AW_DISP2_V20_KMS
+	/* Sample the preceding register load before disp_sync_all arms another. */
+	if (!disp && !timeout)
+		v20_kms_vblank();
+#endif
 	gdisp.screen[disp].health_info.irq_cnt++;
 
 	DISP_TRACE_INT2("vsync-irq", disp,

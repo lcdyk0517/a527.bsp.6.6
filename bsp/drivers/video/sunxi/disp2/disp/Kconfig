@@ -28,3 +28,33 @@ config AW_DISP2_OFFLINE_MODE
 	default n
 	help
 		Select it to enable this feature.
+
+config AW_DISP2_V20_KMS
+	bool "Fixed-mode A133 disp2 KMS output" if FB
+	default y if !FB
+	depends on AW_DISP2=y && ARCH_SUN50IW10 && DRM=y
+	depends on AW_DISP2_FB_DISABLE_ROTATE
+	select DRM_KMS_HELPER
+	select DRM_GEM_DMA_HELPER
+	help
+	  Expose one atomic XRGB8888 scanout on the existing disp2 output.
+	  With fbdev enabled the dual-output experiment is V20 only. Stop
+	  other users of /dev/disp before using the KMS device.
+
+config AW_DISP2_V20_KMS_ONLY
+	bool "Dedicated A133 KMS output without fb0" if FB
+	default y if !FB
+	depends on AW_DISP2_V20_KMS=y
+	help
+	  Omit disp2's framebuffer allocation and registration. The KMS
+	  driver owns scanout and blanks all layers on disable. Supports
+	  Powkiddy V20 and V90S, TrimUI Brick and (with G2D) Smart Pro.
+
+config AW_DISP2_TSP_KMS_ROTATE
+	bool "TrimUI Smart Pro G2D rotation for KMS"
+	depends on AW_DISP2_V20_KMS_ONLY && AW_G2D=y && G2D_LEGACY
+	default y
+	help
+	  Keep 1280x720 logical scanout on the Smart Pro's portrait panel.
+	  Use the G2D rotator and two private 720x1280 scanout pages. This
+	  allocates no extra pages on other boards.
