@@ -25,15 +25,9 @@
 	cpu-supply = <&reg_dcdc1>;
 };
 
-/* Keep the bring-up ceiling at the nominal CPU clock. */
+/* Select the stock OPPs allowed by the SoC speed grade. */
 &cpu_opp_table {
 	nvmem-cells = <&v20_speed>, <&v20_bin>;
-	opp@1416000000 { status = "disabled"; };
-	opp@1464000000 { status = "disabled"; };
-	opp@1512000000 { status = "disabled"; };
-	opp@1608000000 { status = "disabled"; };
-	opp@1704000000 { status = "disabled"; };
-	opp@1800000000 { status = "disabled"; };
 };
 
 &keyboard {
@@ -105,4 +99,15 @@
 /* Restore the AXP2202 bus in resume_noirq before the wake IRQ is unmasked. */
 &twi6 {
 	no_suspend = <1>;
+
+	pmu@34 {
+		powerkey {
+			darsos,consume-wakeup-key;
+		};
+	};
+};
+
+/* External WLAN uses USB. */
+&sdc1 {
+	status = "disabled";
 };

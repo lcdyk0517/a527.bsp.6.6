@@ -45,6 +45,8 @@ struct pk_dts {
 };
 
 struct axp20x_pek {
+	bool consume_wakeup;
+	bool resuming;
 	struct sunxi_power_dev *axp20x;
 	struct input_dev *input;
 	struct pk_dts pk_dts;
@@ -219,6 +221,8 @@ static irqreturn_t axp20x_pek_irq(int irq, void *pwr)
 	 * The power-button is connected to ground so a falling edge (dbf)
 	 * means it is pressed.
 	 */
+	if (READ_ONCE(axp20x_pek->resuming) && irq == axp20x_pek->irq_dbf)
+		return IRQ_HANDLED;
 	if (irq == axp20x_pek->irq_dbf)
 		input_report_key(idev, KEY_POWER, true);
 	else if (irq == axp20x_pek->irq_dbr)
@@ -1120,7 +1124,10 @@ static int axp20x_pek_probe(struct platform_device *pdev)
 	idev->dev.parent = &pdev->dev;
 
 	input_set_capability(idev, EV_KEY, KEY_POWER);
-	set_bit(EV_REP, idev->evbit);
+	axp20x_pek->consume_wakeup = of_property_read_bool(pdev->dev.of_node,
+							   "darsos,consume-wakeup-key");
+	if (!axp20x_pek->consume_wakeup)
+		set_bit(EV_REP, idev->evbit);
 
 	input_set_drvdata(idev, axp20x_pek);
 
@@ -1231,6 +1238,13 @@ static int axp2101_powerkey_resume_noirq(struct device *dev)
 	struct regmap *regmap = axp20x->regmap;
 	unsigned int reg = 0, reg_mask_n = 0, reg_mask_p = 0, reg_val = 0;
 
+	/* The wake edge belongs to suspend, not a new logind action.
+	 * Leave IRQ acknowledgement to regmap after the bus resumes. */
+	if (axp20x_pek->consume_wakeup) {
+		WRITE_ONCE(axp20x_pek->resuming, true);
+		return 0;
+	}
+
 	switch (axp20x->variant) {
 	case AXP2202_ID:
 		reg = AXP2202_IRQ1;
@@ -1256,7 +1270,15 @@ static int axp2101_powerkey_resume_noirq(struct device *dev)
 	return 0;
 }
 
+static void axp2101_powerkey_complete(struct device *dev)
+{
+	struct axp20x_pek *pek = dev_get_drvdata(dev);
+
+	WRITE_ONCE(pek->resuming, false);
+}
+
 static const struct dev_pm_ops axp2101_powerkey_pm_ops = {
+	.complete     = axp2101_powerkey_complete,
 	.suspend      = axp2101_powerkey_suspend,
 	.resume       = axp2101_powerkey_resume,
 	.resume_noirq = axp2101_powerkey_resume_noirq,
