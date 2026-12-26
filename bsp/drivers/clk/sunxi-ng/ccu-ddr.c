@@ -18,6 +18,7 @@
 #include <linux/clk.h>
 #include <linux/clk-provider.h>
 #include <linux/io.h>
+#include <linux/iopoll.h>
 #include <linux/slab.h>
 #include <linux/err.h>
 #include <linux/module.h>
@@ -52,6 +53,8 @@ struct sunxi_ddrclk {
 	void __iomem	*ccmu_base;
 	unsigned int	dram_clk;
 	unsigned int	dram_div;
+	bool		powkiddy_ddr3;
+	bool		dfs8;
 	struct clk_hw	hw;
 	struct mutex  ddrfreq_lock;
 	const struct sunxi_ddrclk_plat_data *plat_data;
@@ -59,6 +62,29 @@ struct sunxi_ddrclk {
 };
 
 #define to_sunxi_ddrclk_hw(_hw) container_of(_hw, struct sunxi_ddrclk, hw)
+
+/* Lab-only V20 firmware protocol. Boot0 still trains its original four
+ * dividers. Indices 4..7 are requests to stage and calibrate a new timing. */
+static bool v20_dfs8;
+module_param(v20_dfs8, bool, 0444);
+static const struct {
+	unsigned long hz;
+	unsigned int id;
+} v20_rates[] = {
+	{ 316800000, 6 }, { 352000000, 5 }, { 396000000, 3 },
+	{ 452571428, 4 }, { 480000000, 7 }, { 528000000, 2 },
+	{ 633600000, 1 }, { 792000000, 0 },
+};
+
+static unsigned int v20_index(unsigned long rate)
+{
+	unsigned int i;
+
+	for (i = 0; i + 1 < ARRAY_SIZE(v20_rates); ++i)
+		if (rate <= v20_rates[i].hz)
+			break;
+	return i;
+}
 
 static int dbg_enable;
 module_param_named(dbg_level, dbg_enable, int, 0644);
@@ -89,6 +115,9 @@ static unsigned long sunxi_ddr_clk_recalc_rate(struct clk_hw *hw,
 
 	reg_val = readl_relaxed(ddrclk->ccmu_base + plat_data->dram_clk_reg_offset);
 
+	if (ddrclk->dfs8 && (reg_val & GENMASK(25, 24)) == BIT(24))
+		rate = 2400000000UL; /* PERI1(2X) times the A133 PHY factor */
+
 	div = (reg_val >> plat_data->div_shift) & GENMASK(plat_data->div_width - 1, 0);
 	rate /= (div + 1);
 
@@ -103,6 +132,9 @@ static long sunxi_ddr_clk_round_rate(struct clk_hw *hw,
 	const struct sunxi_ddrclk_plat_data *plat_data = ddrclk->plat_data;
 	unsigned int dram_div = ddrclk->dram_div;
 	unsigned long rate = *prate << plat_data->factor;
+
+	if (ddrclk->dfs8)
+		return v20_rates[v20_index(target_rate)].hz;
 
 	if ((dram_div & 0x1f) == 0x3) {
 		if (target_rate <= rate / (((dram_div >> 24) & 0x1f) + 1))
@@ -141,8 +173,15 @@ static int sunxi_ddr_clk_set_rate(struct clk_hw *hw, unsigned long drate,
 	unsigned int dram_div = ddrclk->dram_div;
 	unsigned long rate = prate << plat_data->factor;
 	unsigned int freq_id;
+	int ret = 0;
 
-	if ((dram_div & 0x1f) == 0x3) {
+	if (ddrclk->dfs8) {
+		unsigned int index = v20_index(drate);
+
+		if (v20_rates[index].hz != drate || prate != 1584000000UL)
+			return -EINVAL;
+		freq_id = 0x80 | v20_rates[index].id;
+	} else if ((dram_div & 0x1f) == 0x3) {
 		if (drate <= rate / (((dram_div >> 24) & 0x1f) + 1))
 			freq_id = 3;
 		else if (drate <= rate / (((dram_div >> 16) & 0x1f) + 1))
@@ -172,10 +211,22 @@ static int sunxi_ddr_clk_set_rate(struct clk_hw *hw, unsigned long drate,
 	DBG("drate:%ldM\n", drate / 1000000);
 	mutex_lock(&ddrclk->ddrfreq_lock);
 	set_ddrfreq(ddrclk, freq_id);
-	ddrclk->dram_clk = drate;
+	if (ddrclk->powkiddy_ddr3) {
+		/* The V20/V90S monitor posts 0x96 asynchronously. Its return byte is not
+		 * a completion status. Wait for the hardware divider instead.
+		 */
+		ret = read_poll_timeout(sunxi_ddr_clk_recalc_rate, rate, rate == drate,
+					200, 50000, false, hw, prate);
+		if (ret)
+			dev_err_ratelimited(ddrclk->dev,
+					    "DDR slot %u timed out, got %lu Hz\n",
+					    freq_id, rate);
+	}
+	if (!ret)
+		ddrclk->dram_clk = drate;
 	mutex_unlock(&ddrclk->ddrfreq_lock);
 
-	return 0;
+	return ret;
 }
 
 /* Without a firmware divider table there are no valid DFS IDs. */
@@ -253,6 +304,7 @@ static int ddr_clock_probe(struct platform_device *pdev)
 		ret = of_property_read_u32(dram_np, "dram_para00", &ddrclk->dram_clk);
 		if (ret) {
 			sunxi_err(&pdev->dev, "failed to find dram_clk\n");
+			of_node_put(dram_np);
 			return -ENODEV;
 		}
 	}
@@ -262,9 +314,25 @@ static int ddr_clock_probe(struct platform_device *pdev)
 		ret = of_property_read_u32(dram_np, "dram_para24", &ddrclk->dram_div);
 		if (ret) {
 			sunxi_err(&pdev->dev, "failed to find dram_div\n");
+			of_node_put(dram_np);
 			return -ENODEV;
 		}
 	}
+	ddrclk->powkiddy_ddr3 = of_machine_is_compatible("powkiddy,v20") ||
+				     of_machine_is_compatible("powkiddy,v90s");
+	if (ddrclk->powkiddy_ddr3 && ddrclk->dram_div) {
+		u32 tpr13, type;
+
+		/* Match the SCP checks even for direct clock consumers. */
+		if (of_property_read_u32(dram_np, "dram_para[30]", &tpr13) ||
+		    of_property_read_u32(dram_np, "dram_para[01]", &type) ||
+		    !(tpr13 & BIT(2)) || type != 3 || ddrclk->dram_clk != 792 ||
+		    ddrclk->dram_div != 0x07050403) {
+			dev_warn(dev, "unrecognized DDR3 DFS handoff, keeping boot rate\n");
+			ddrclk->dram_div = 0;
+		}
+	}
+	of_node_put(dram_np);
 
 	ddrclk->ccmu_base = of_iomap(np, 0);
 	if (!ddrclk->ccmu_base) {
@@ -279,6 +347,15 @@ static int ddr_clock_probe(struct platform_device *pdev)
 		goto out;
 	}
 
+	if (v20_dfs8 && ddrclk->powkiddy_ddr3 && ddrclk->dram_div &&
+	    of_machine_is_compatible("powkiddy,v20") &&
+	    clk_get_rate(parent_clk) == 1584000000UL &&
+	    (readl(ddrclk->ccmu_base + 0x800) & 0x0300001f) == 3 &&
+	    readl(ddrclk->ccmu_base + 0x028) == 0xb9003100 &&
+	    readl(ddrclk->ccmu_base + 0x128) == 0xd1303333) {
+		ddrclk->dfs8 = true;
+		dev_info(dev, "V20 experimental DDR3 slot replacement enabled\n");
+	}
 	parent_name = __clk_get_name(parent_clk);
 	if (!parent_name) {
 		sunxi_err(&pdev->dev, "get clk name failed\n");

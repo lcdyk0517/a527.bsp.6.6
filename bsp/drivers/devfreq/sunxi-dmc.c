@@ -35,6 +35,9 @@
 #define DRIVER_NAME	"devfreq Driver"
 #define DEVFREQ_EN 0x4
 
+static bool v20_manual;
+module_param(v20_manual, bool, 0444);
+
 struct sunxi_dmcfreq {
 	struct device *dev;
 	struct devfreq *devfreq;
@@ -197,12 +200,7 @@ static int sunxi_dmc_target(struct device *dev,
 	if (IS_ERR(opp))
 		return PTR_ERR(opp);
 
-	if (atomic_read(&dmcfreq->input_set_target_max)) {
-		target_rate = dmcfreq->devfreq->scaling_max_freq;
-	} else {
-		target_rate = dev_pm_opp_get_freq(opp);
-	}
-
+	target_rate = dev_pm_opp_get_freq(opp);
 	dev_pm_opp_put(opp);
 	*freq = target_rate;
 	dmcfreq->rate = clk_get_rate(dmcfreq->dmc_clk);
@@ -253,7 +251,9 @@ static int sunxi_get_dev_status(struct device *dev,
 		return ret;
 
 	stat->current_frequency = clk_get_rate(dmcfreq->dmc_clk);
-	stat->busy_time = edata.load_count;
+	/* Let the governor apply its normal limits, even during input boost. */
+	stat->busy_time = atomic_read(&dmcfreq->input_set_target_max) ?
+			  edata.total_count : edata.load_count;
 	stat->total_time = edata.total_count;
 
 	return ret;
@@ -294,6 +294,10 @@ static int sunxi_dmc_add_opps(struct sunxi_dmcfreq *dmc, u32 dram_div)
 
 		if (rate < 0)
 			return rate;
+		if (!i && dram_div == 0x07050403 && rate == 316800000 &&
+		    of_machine_is_compatible("powkiddy,v20") &&
+		    clk_round_rate(dmc->dmc_clk, ULONG_MAX) == 792000000)
+			count = 8;
 		if (rate <= prev || rate > dmc->rate)
 			return -EINVAL;
 		ret = dev_pm_opp_add(dmc->dev, rate, 0);
@@ -322,6 +326,7 @@ static int sunxi_dmcfreq_probe(struct platform_device *pdev)
 	struct device_node *np = pdev->dev.of_node;
 	struct device_node *dram_np;
 	struct sunxi_dmcfreq *dmcfreq;
+	const char *governor = DEVFREQ_GOV_PERFORMANCE;
 	unsigned int tpr13;
 	unsigned int dram_div;
 	int rc = 0;
@@ -360,6 +365,18 @@ static int sunxi_dmcfreq_probe(struct platform_device *pdev)
 		return -ENODEV;
 	}
 
+	/* Both profiles require the same four Boot0 training slots.
+	 * The V20 clock provider handles any extra firmware requests.
+	 */
+	if (of_machine_is_compatible("powkiddy,v20") ||
+	    of_machine_is_compatible("powkiddy,v90s")) {
+		if (dram_div != 0x07050403)
+			return dev_err_probe(dev, -EINVAL, "unexpected DDR3 dividers %#x\n",
+					     dram_div);
+		governor = v20_manual && of_machine_is_compatible("powkiddy,v20") ?
+			DEVFREQ_GOV_USERSPACE : DEVFREQ_GOV_SIMPLE_ONDEMAND;
+	}
+
 	dmcfreq->edev = devfreq_event_get_edev_by_phandle(dev, "devfreq-events", 0);
 	if (IS_ERR(dmcfreq->edev))
 		return dev_err_probe(dev, -EPROBE_DEFER, "waiting for DFI counter\n");
@@ -387,11 +404,13 @@ static int sunxi_dmcfreq_probe(struct platform_device *pdev)
 	dmcfreq->profile.get_dev_status = sunxi_get_dev_status;
 	dmcfreq->profile.get_cur_freq = sunxi_dmcfreq_get_cur_freq;
 	dmcfreq->devfreq = devm_devfreq_add_device(dev, &dmcfreq->profile,
-						  DEVFREQ_GOV_PERFORMANCE,
+						  governor,
 						  &dmcfreq->ondemand_data);
 	if (IS_ERR(dmcfreq->devfreq))
 		return dev_err_probe(dev, PTR_ERR(dmcfreq->devfreq),
 				     "cannot register DMC devfreq\n");
+	/* Return to the trained boot clock before the SCP enters standby. */
+	dmcfreq->devfreq->suspend_freq = dmcfreq->profile.initial_freq;
 	rc = devm_devfreq_register_opp_notifier(dev, dmcfreq->devfreq);
 	if (rc)
 		return rc;
@@ -439,15 +458,17 @@ static __maybe_unused int sunxi_dmcfreq_suspend(struct device *dev)
 	if (dmcfreq == NULL)
 		return 0;
 
-	ret = devfreq_event_disable_edev(dmcfreq->edev);
+	ret = devfreq_suspend_device(dmcfreq->devfreq);
 	if (ret < 0) {
-		sunxi_err(dev, "failed to disable the devfreq-event devices\n");
+		devfreq_resume_device(dmcfreq->devfreq);
+		sunxi_err(dev, "failed to suspend the devfreq devices\n");
 		return ret;
 	}
 
-	ret = devfreq_suspend_device(dmcfreq->devfreq);
+	ret = devfreq_event_disable_edev(dmcfreq->edev);
 	if (ret < 0) {
-		sunxi_err(dev, "failed to suspend the devfreq devices\n");
+		devfreq_resume_device(dmcfreq->devfreq);
+		sunxi_err(dev, "failed to disable the devfreq-event devices\n");
 		return ret;
 	}
 
