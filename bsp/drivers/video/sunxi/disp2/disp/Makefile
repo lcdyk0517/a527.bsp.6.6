@@ -12,9 +12,9 @@ ccflags-y += -I$(srctree)/$(src)
 obj-$(CONFIG_AW_DISP2) += disp.o
 
 disp-objs :=  dev_disp.o dev_disp_debugfs.o
-disp-$(CONFIG_AW_DISP2_V20_KMS) += v20_kms.o
+disp-$(CONFIG_AW_DISP2_A133_KMS) += a133_kms.o
 disp-$(CONFIG_AW_DISP2_TSP_KMS_ROTATE) += tsp_rot.o
-ifneq ($(CONFIG_AW_DISP2_V20_KMS_ONLY),y)
+ifneq ($(CONFIG_AW_DISP2_A133_KMS_ONLY),y)
 disp-objs +=  fb_core.o fb_platform.o fb_top.o kernel_panic_printf.o
 endif
 disp-objs += disp_sys_intf.o

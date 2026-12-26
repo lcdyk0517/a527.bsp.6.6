@@ -13,11 +13,11 @@
 #include "de/disp_lcd.h"
 #include "dev_disp.h"
 #include "fb_top.h"
-#include "v20_kms.h"
+#include "a133_kms.h"
 #ifdef CONFIG_AW_DISP2_TSP_KMS_ROTATE
 #include "tsp_rot.h"
 #endif
-#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
 #include <linux/libfdt.h>
 #include <linux/of_fdt.h>
 #endif
@@ -2845,7 +2845,7 @@ static s32 disp_init(struct platform_device *pdev)
 #endif
 	lcd_init();
 	bsp_disp_open();
-#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifndef CONFIG_AW_DISP2_A133_KMS_ONLY
 	fb_init(pdev);
 #endif
 #if IS_ENABLED(CONFIG_AW_DISP2_COMPOSER)
@@ -2871,7 +2871,7 @@ static s32 disp_exit(void)
 		}
 	}
 
-#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifndef CONFIG_AW_DISP2_A133_KMS_ONLY
 	fb_exit();
 #endif
 	bsp_disp_close();
@@ -3468,13 +3468,13 @@ static int disp_attach_pd(struct device *dev)
 	return 0;
 }
 
-#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
 /*
  * Called in process context after two confirmed KMS scanouts and all
  * other layers off. Only return an exact V20 boot GUI reservation from
  * the kernel's FDT. An old U-Boot may advertise unreserved SWIOTLB pages.
  */
-void v20_reclaim_logo(u32 scanout)
+void a133_reclaim_logo(u32 scanout)
 {
 #if defined(CONFIG_ARCH_KEEP_MEMBLOCK) && defined(CONFIG_OF_EARLY_FLATTREE)
 	const char *arg = disp_boot_para_parse_str("boot_fb0");
@@ -3488,32 +3488,32 @@ void v20_reclaim_logo(u32 scanout)
 	    g_disp_drv.para.boot_info[0].type != DISP_OUTPUT_TYPE_LCD ||
 	    sscanf(arg, "%llx,%x,%x,%x,%x", &base, &width, &height, &bpp, &stride) != 5 ||
 	    width != 640 || height != 480 || bpp != 32 || stride != 640 * 4 ||
-	    !base || !PAGE_ALIGNED(base) || !PAGE_ALIGNED(V20_PAGE_SIZE) ||
-	    base > U32_MAX - V20_PAGE_SIZE + 1 ||
-	    (base < (u64)scanout + V20_PAGE_SIZE && base + V20_PAGE_SIZE > scanout))
+	    !base || !PAGE_ALIGNED(base) || !PAGE_ALIGNED(A133_LEGACY_PAGE_SIZE) ||
+	    base > U32_MAX - A133_LEGACY_PAGE_SIZE + 1 ||
+	    (base < (u64)scanout + A133_LEGACY_PAGE_SIZE && base + A133_LEGACY_PAGE_SIZE > scanout))
 		return;
 
 	count = fdt_num_mem_rsv(initial_boot_params);
 	for (i = 0; i < count; i++) {
 		if (fdt_get_mem_rsv(initial_boot_params, i, &addr, &size))
 			return;
-		if (addr >= base + V20_PAGE_SIZE || (addr < base && size <= base - addr))
+		if (addr >= base + A133_LEGACY_PAGE_SIZE || (addr < base && size <= base - addr))
 			continue;
-		if (found || addr != base || size != V20_PAGE_SIZE)
+		if (found || addr != base || size != A133_LEGACY_PAGE_SIZE)
 			return;
 		found = true;
 	}
 	if (!found)
 		return;
 
-	for (addr = base; addr < base + V20_PAGE_SIZE; addr += PAGE_SIZE) {
+	for (addr = base; addr < base + A133_LEGACY_PAGE_SIZE; addr += PAGE_SIZE) {
 		if (!memblock_is_map_memory(addr) || !memblock_is_reserved(addr) ||
 		    !pfn_valid(PHYS_PFN(addr)) || !PageReserved(pfn_to_page(PHYS_PFN(addr))))
 			return;
 	}
 
-	if (!memblock_phys_free(base, V20_PAGE_SIZE))
-		free_reserved_area(__va(base), __va(base + V20_PAGE_SIZE), -1, "V20 boot GUI");
+	if (!memblock_phys_free(base, A133_LEGACY_PAGE_SIZE))
+		free_reserved_area(__va(base), __va(base + A133_LEGACY_PAGE_SIZE), -1, "V20 boot GUI");
 #endif
 }
 
@@ -3522,7 +3522,7 @@ void v20_reclaim_logo(u32 scanout)
  * force API also disables the other layers, including the boot GUI.
  * With no fbdev client to restore, keep those layers off on disable.
  */
-int v20_disp_set(u32 addr, u16 width, u16 height)
+int a133_disp_set(u32 addr, u16 width, u16 height)
 {
 	struct disp_manager *mgr = disp_get_layer_manager(0);
 	struct disp_layer_config cfg = {
@@ -3763,18 +3763,18 @@ static int disp_probe(struct platform_device *pdev)
 
 	atomic_set(&g_driver_ref_count, 0);
 
-#ifdef CONFIG_AW_DISP2_V20_KMS
-	if (!ret && (IS_ENABLED(CONFIG_AW_DISP2_V20_KMS_ONLY) ||
+#ifdef CONFIG_AW_DISP2_A133_KMS
+	if (!ret && (IS_ENABLED(CONFIG_AW_DISP2_A133_KMS_ONLY) ||
 		     of_machine_is_compatible("powkiddy,v20")) &&
 	    g_disp_drv.mgr[0] && g_disp_drv.mgr[0]->force_set_layer_config &&
 	    g_disp_drv.mgr[0]->force_set_layer_config_exit && !disp_feat_is_using_rcq(0)) {
-		int err = v20_kms_init(&pdev->dev);
+		int err = a133_kms_init(&pdev->dev);
 
 		if (err) {
-			if (IS_ENABLED(CONFIG_AW_DISP2_V20_KMS_ONLY))
+			if (IS_ENABLED(CONFIG_AW_DISP2_A133_KMS_ONLY))
 				dev_err(&pdev->dev, "A133 KMS unavailable (%d)\n", err);
 			else
-				dev_warn(&pdev->dev, "V20 KMS unavailable (%d), keeping fbdev\n", err);
+				dev_warn(&pdev->dev, "A133 KMS unavailable (%d), keeping fbdev\n", err);
 		}
 	}
 #endif
@@ -3835,7 +3835,7 @@ static int disp_blank(bool blank)
 	int num_screens;
 	struct disp_manager *mgr = NULL;
 	int ret __maybe_unused = -EINVAL;
-#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifndef CONFIG_AW_DISP2_A133_KMS_ONLY
 	struct fb_event event;
 	int disp_blank;
 
@@ -3877,7 +3877,7 @@ static int disp_blank(bool blank)
 			ret = mgr->blank(mgr, blank);
 	}
 
-#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifndef CONFIG_AW_DISP2_A133_KMS_ONLY
 	if (!ret)
 		fb_notifier_call_chain(FB_EVENT_BLANK, &event);
 #endif
@@ -4017,7 +4017,7 @@ static int disp_runtime_idle(struct device *dev)
 
 int disp_suspend(struct device *dev)
 {
-#ifdef CONFIG_AW_DISP2_V20_KMS
+#ifdef CONFIG_AW_DISP2_A133_KMS
 	int err;
 #endif
 	u32 screen_id = 0;
@@ -4036,8 +4036,8 @@ int disp_suspend(struct device *dev)
 		DE_WARN("eink_manager is NULL\n");
 #endif
 
-#ifdef CONFIG_AW_DISP2_V20_KMS
-	err = v20_kms_suspend();
+#ifdef CONFIG_AW_DISP2_A133_KMS
+	err = a133_kms_suspend();
 	if (err)
 		return err;
 #endif
@@ -4149,8 +4149,8 @@ int disp_resume(struct device *dev)
 #endif
 	DE_INFO("finish\n");
 
-#ifdef CONFIG_AW_DISP2_V20_KMS
-	return v20_kms_resume();
+#ifdef CONFIG_AW_DISP2_A133_KMS
+	return a133_kms_resume();
 #else
 	return 0;
 #endif
@@ -4370,8 +4370,8 @@ static void disp_shutdown(struct platform_device *pdev)
 	u32 screen_id = 0;
 	int num_screens;
 
-#ifdef CONFIG_AW_DISP2_V20_KMS
-	v20_kms_exit();
+#ifdef CONFIG_AW_DISP2_A133_KMS
+	a133_kms_exit();
 #endif
 
 	num_screens = bsp_disp_feat_get_num_screens();
@@ -4386,8 +4386,8 @@ static void disp_shutdown(struct platform_device *pdev)
 			mgr->enable_iommu(mgr, false);
 		}
 	}
-#ifdef CONFIG_AW_DISP2_V20_KMS
-	v20_kms_release();
+#ifdef CONFIG_AW_DISP2_A133_KMS
+	a133_kms_release();
 #endif
 }
 

@@ -12,7 +12,7 @@
 
 #include "fb_top.h"
 #include "fb_platform.h"
-#include "v20_kms.h"
+#include "a133_kms.h"
 #include "de/disp_manager.h"
 #include "fb_g2d_rot.h"
 #include <linux/libfdt.h>
@@ -190,8 +190,8 @@ static int set_layer_config(int disp, struct disp_layer_config *config)
 	return -1;
 }
 
-#ifdef CONFIG_AW_DISP2_V20_KMS
-u32 v20_fb_base(void)
+#ifdef CONFIG_AW_DISP2_A133_KMS
+u32 a133_fb_base(void)
 {
 	struct fb_hw_info *info;
 	u64 base;
@@ -202,14 +202,14 @@ u32 v20_fb_base(void)
 	if (!info || info->fb_info.map.hw_display || info->config.channel != 1 ||
 	    info->config.layer_id || info->config.info.fb.format != DISP_FORMAT_XRGB_8888 ||
 	    info->fb_info.width != 640 || info->fb_info.height != 480 ||
-	    info->size != 2 * V20_PAGE_SIZE)
+	    info->size != 2 * A133_LEGACY_PAGE_SIZE)
 		return 0;
 
 	base = info->config.info.fb.addr[0];
-	return base > U32_MAX - 2 * V20_PAGE_SIZE + 1 ? 0 : base;
+	return base > U32_MAX - 2 * A133_LEGACY_PAGE_SIZE + 1 ? 0 : base;
 }
 
-int v20_disp_set(u32 addr)
+int a133_disp_set(u32 addr)
 {
 	struct disp_manager *mgr = disp_get_layer_manager(0);
 	struct fb_hw_info *info = hw_private.fbs[0];

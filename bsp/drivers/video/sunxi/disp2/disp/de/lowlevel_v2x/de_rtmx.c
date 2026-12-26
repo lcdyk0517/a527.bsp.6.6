@@ -25,7 +25,7 @@
 #include "de_rtmx.h"
 #include "de_rtmx_type.h"
 #include "de_scaler.h"
-#include "../../v20_kms.h"
+#include "../../a133_kms.h"
 
 static struct __rtmx_reg_t de200_rtmx[DE_NUM];
 
@@ -2436,9 +2436,9 @@ int de_rtmx_get_lay_format(unsigned int sel, unsigned int chno,
 	return fmt;
 }
 
-#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
 /* The boot GUI could have been on any of disp0's four channels. */
-bool de_rtmx_v20_exclusive(void)
+bool de_rtmx_a133_exclusive(void)
 {
 	unsigned int ch, layer;
 
@@ -2461,9 +2461,9 @@ bool de_rtmx_v20_exclusive(void)
 }
 #endif
 
-#ifdef CONFIG_AW_DISP2_V20_KMS
-/* V20 disp0 uses VI1 layer 0. Read MMIO, not de200_rtmx's RAM shadow. */
-bool de_rtmx_v20_readback(u32 *addr)
+#ifdef CONFIG_AW_DISP2_A133_KMS
+/* A133 disp0 uses VI1 layer 0. Read MMIO, not de200_rtmx's RAM shadow. */
+bool de_rtmx_a133_readback(u32 *addr)
 {
 	void __iomem *glb = (void __iomem *)glb_ctl_block[0].off;
 	void __iomem *vi = (void __iomem *)vi_attr_block[0][1][0].off;
@@ -2473,7 +2473,7 @@ bool de_rtmx_v20_readback(u32 *addr)
 
 	if (readl(vi + offsetof(struct __vi_lay_reg_t, lay_attr)) & BIT(0)) {
 		*addr = readl(vi + offsetof(struct __vi_lay_reg_t, lay_top_laddr[0]));
-		if (IS_ENABLED(CONFIG_AW_DISP2_V20_KMS_ONLY) && !*addr)
+		if (IS_ENABLED(CONFIG_AW_DISP2_A133_KMS_ONLY) && !*addr)
 			return false;
 	} else {
 		*addr = 0;

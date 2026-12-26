@@ -5,7 +5,7 @@
 
 # Each configuration option enables a list of files.
 
-ifeq ($(CONFIG_AW_DISP2_V20_KMS_ONLY),y)
+ifeq ($(CONFIG_AW_DISP2_A133_KMS_ONLY),y)
 obj-y += sunxi/
 else
 obj-$(CONFIG_FB)                  += sunxi/

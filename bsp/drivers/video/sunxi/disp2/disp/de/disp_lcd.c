@@ -3353,7 +3353,7 @@ static s32 pq_lcd_parse_panel_para(struct disp_lcd_private_data *lcdp)
 }
 static void lcd_notify_tp_work(struct work_struct *work)
 {
-#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifndef CONFIG_AW_DISP2_A133_KMS_ONLY
 	struct fb_event event;
 	struct lcd_notify_tp *tmp_work = container_of(work, struct lcd_notify_tp, tp_work);
 

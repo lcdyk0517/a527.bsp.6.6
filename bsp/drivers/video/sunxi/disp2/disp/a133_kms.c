@@ -15,13 +15,13 @@
 #include <drm/drm_simple_kms_helper.h>
 #include <drm/drm_vblank.h>
 
-#include "v20_kms.h"
+#include "a133_kms.h"
 
 #ifdef CONFIG_AW_DISP2_TSP_KMS_ROTATE
 #include "tsp_rot.h"
 #endif
 
-struct v20_kms {
+struct a133_kms {
 	struct drm_device drm;
 	struct drm_simple_display_pipe pipe;
 	struct drm_connector connector;
@@ -39,7 +39,7 @@ struct v20_kms {
 	bool pending;
 	struct drm_pending_vblank_event *event;
 	u32 target;
-#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
 	bool boot_seen, boot_checked, reclaim_logo;
 #else
 	u32 fb0;
@@ -48,23 +48,23 @@ struct v20_kms {
 };
 
 static DEFINE_SPINLOCK(irq_lock);
-static struct v20_kms *display;
-static struct v20_kms *active;
+static struct a133_kms *display;
+static struct a133_kms *active;
 
 /*
  * Mirror disp_lcd.c's porch convention. disp2 still owns the real timing.
  * On the Smart Pro transpose both axes for the logical KMS mode, preserving
  * the exact pixel clock, pixels per frame and vblank rate.
  */
-static int a133_mode_init(struct v20_kms *v, struct device *dev)
+static int a133_mode_init(struct a133_kms *v, struct device *dev)
 {
 	struct drm_display_mode *m = &v->mode;
 	struct device_node *lcd;
 	u32 map[4], x, y, ht, vt, hbp, vbp, hspw, vspw, mhz, degree;
-	bool v20 = of_machine_is_compatible("powkiddy,v20");
+	bool boot_gui = of_machine_is_compatible("powkiddy,v20");
 	int ret;
 
-	if (v20 || of_machine_is_compatible("powkiddy,v90s")) {
+	if (boot_gui || of_machine_is_compatible("powkiddy,v90s")) {
 		v->panel_width = 640;
 		v->panel_height = 480;
 		m->width_mm = 70;
@@ -83,9 +83,9 @@ static int a133_mode_init(struct v20_kms *v, struct device *dev)
 	} else {
 		return -ENODEV;
 	}
-#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
 	/* Only V20 has a verified U-Boot GUI reservation contract. */
-	v->boot_checked = !v20;
+	v->boot_checked = !boot_gui;
 #endif
 
 	if (of_property_read_u32_array(dev->of_node, "fb0_map", map, ARRAY_SIZE(map)) ||
@@ -135,9 +135,9 @@ static u32 fb_addr(struct drm_framebuffer *fb)
 	return fb ? drm_fb_dma_get_gem_obj(fb, 0)->dma_addr : 0;
 }
 
-void v20_kms_vblank(void)
+void a133_kms_vblank(void)
 {
-	struct v20_kms *v;
+	struct a133_kms *v;
 	unsigned long flags;
 	u32 addr;
 
@@ -148,10 +148,10 @@ void v20_kms_vblank(void)
 
 	if (!drm_crtc_handle_vblank(&v->pipe.crtc))
 		goto out;
-	if (!v->pending || !de_rtmx_v20_readback(&addr))
+	if (!v->pending || !de_rtmx_a133_readback(&addr))
 		goto out;
 
-#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
 	/* A zero target requires the VI1 enable bit to have cleared. */
 	if (addr != v->target)
 		goto out;
@@ -162,12 +162,12 @@ void v20_kms_vblank(void)
 			goto out;
 		}
 		v->boot_checked = true;
-		v->reclaim_logo = de_rtmx_v20_exclusive();
+		v->reclaim_logo = de_rtmx_a133_exclusive();
 	}
 #else
 	/* On disable, fbdev may be blank or showing either page. */
 	if (v->target ? addr != v->target :
-	    (addr && addr != v->fb0 && addr != v->fb0 + V20_PAGE_SIZE))
+	    (addr && addr != v->fb0 && addr != v->fb0 + A133_LEGACY_PAGE_SIZE))
 		goto out;
 #endif
 
@@ -184,7 +184,7 @@ out:
 	spin_unlock_irqrestore(&irq_lock, flags);
 }
 
-static int v20_present(struct v20_kms *v, struct drm_framebuffer *fb,
+static int a133_present(struct a133_kms *v, struct drm_framebuffer *fb,
 		       struct drm_pending_vblank_event *event)
 {
 	unsigned long flags;
@@ -208,20 +208,20 @@ static int v20_present(struct v20_kms *v, struct drm_framebuffer *fb,
 		addr = dst;
 	}
 #endif
-#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
-	ret = v20_disp_set(addr, v->panel_width, v->panel_height);
+#ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
+	ret = a133_disp_set(addr, v->panel_width, v->panel_height);
 #else
-	ret = v20_disp_set(addr);
+	ret = a133_disp_set(addr);
 #endif
 	if (ret)
 		return -EIO;
 	if (v->front && fb)
-		v20_kms_stage();
+		a133_kms_stage();
 
 	spin_lock_irqsave(&irq_lock, flags);
 	reinit_completion(&v->latched);
 	v->target = addr;
-#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
 	v->boot_seen = false;
 #endif
 	v->event = event;
@@ -241,14 +241,14 @@ static int v20_present(struct v20_kms *v, struct drm_framebuffer *fb,
 	return ret;
 }
 
-static void v20_commit(struct v20_kms *v, struct drm_framebuffer *fb)
+static void a133_commit(struct a133_kms *v, struct drm_framebuffer *fb)
 {
 	struct drm_crtc *crtc = &v->pipe.crtc;
 	struct drm_pending_vblank_event *event = crtc->state->event;
 	int err;
 
 	crtc->state->event = NULL;
-	err = v20_present(v, fb, event);
+	err = a133_present(v, fb, event);
 	if (err) {
 		drm_err(&v->drm, "unconfirmed disp2 scanout (%d), retaining buffers\n", err);
 		if (!READ_ONCE(v->fault))
@@ -270,10 +270,10 @@ static void v20_commit(struct v20_kms *v, struct drm_framebuffer *fb)
 		}
 		return;
 	}
-#ifdef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
 	if (v->reclaim_logo) {
 		v->reclaim_logo = false;
-		v20_reclaim_logo(v->target);
+		a133_reclaim_logo(v->target);
 	}
 #endif
 	drm_framebuffer_assign(&v->front, fb);
@@ -281,17 +281,17 @@ static void v20_commit(struct v20_kms *v, struct drm_framebuffer *fb)
 	WRITE_ONCE(v->fault, false);
 }
 
-static enum drm_mode_status v20_valid(struct drm_simple_display_pipe *pipe,
+static enum drm_mode_status a133_valid(struct drm_simple_display_pipe *pipe,
 				      const struct drm_display_mode *mode)
 {
-	struct v20_kms *v = container_of(pipe, struct v20_kms, pipe);
+	struct a133_kms *v = container_of(pipe, struct a133_kms, pipe);
 
 	return drm_mode_equal(mode, &v->mode) ? MODE_OK : MODE_BAD;
 }
 
-static int v20_check(struct drm_device *drm, struct drm_atomic_state *state)
+static int a133_check(struct drm_device *drm, struct drm_atomic_state *state)
 {
-	struct v20_kms *v = container_of(drm, struct v20_kms, drm);
+	struct a133_kms *v = container_of(drm, struct a133_kms, drm);
 	struct drm_plane_state *s;
 	struct drm_crtc_state *cs;
 	struct drm_framebuffer *fb;
@@ -319,10 +319,10 @@ static int v20_check(struct drm_device *drm, struct drm_atomic_state *state)
 	return 0;
 }
 
-static void v20_enable(struct drm_simple_display_pipe *pipe, struct drm_crtc_state *cs,
+static void a133_enable(struct drm_simple_display_pipe *pipe, struct drm_crtc_state *cs,
 		       struct drm_plane_state *ps)
 {
-	struct v20_kms *v = container_of(pipe, struct v20_kms, pipe);
+	struct a133_kms *v = container_of(pipe, struct a133_kms, pipe);
 	unsigned long flags;
 
 	drm_crtc_vblank_on(&pipe->crtc);
@@ -333,14 +333,14 @@ static void v20_enable(struct drm_simple_display_pipe *pipe, struct drm_crtc_sta
 	spin_unlock_irqrestore(&irq_lock, flags);
 }
 
-static void v20_disable(struct drm_simple_display_pipe *pipe)
+static void a133_disable(struct drm_simple_display_pipe *pipe)
 {
-	struct v20_kms *v = container_of(pipe, struct v20_kms, pipe);
+	struct a133_kms *v = container_of(pipe, struct a133_kms, pipe);
 	unsigned long flags;
 
 	/* An active-to-active modeset must leave the event for update. */
 	if (!pipe->crtc.state->active)
-		v20_commit(v, NULL);
+		a133_commit(v, NULL);
 	spin_lock_irqsave(&irq_lock, flags);
 	active = NULL;
 	spin_unlock_irqrestore(&irq_lock, flags);
@@ -349,20 +349,20 @@ static void v20_disable(struct drm_simple_display_pipe *pipe)
 	drm_crtc_vblank_off(&pipe->crtc);
 }
 
-static void v20_update(struct drm_simple_display_pipe *pipe, struct drm_plane_state *old)
+static void a133_update(struct drm_simple_display_pipe *pipe, struct drm_plane_state *old)
 {
-	v20_commit(container_of(pipe, struct v20_kms, pipe), pipe->plane.state->fb);
+	a133_commit(container_of(pipe, struct a133_kms, pipe), pipe->plane.state->fb);
 }
 
 static const struct drm_simple_display_pipe_funcs pipe_funcs = {
-	.mode_valid = v20_valid,
-	.enable = v20_enable,
-	.disable = v20_disable,
-	.update = v20_update,
+	.mode_valid = a133_valid,
+	.enable = a133_enable,
+	.disable = a133_disable,
+	.update = a133_update,
 };
 
 /* As in commit_tail_rpm, but update and disable already wait for readback. */
-static void v20_tail(struct drm_atomic_state *state)
+static void a133_tail(struct drm_atomic_state *state)
 {
 	drm_atomic_helper_commit_modeset_disables(state->dev, state);
 	drm_atomic_helper_commit_modeset_enables(state->dev, state);
@@ -372,24 +372,24 @@ static void v20_tail(struct drm_atomic_state *state)
 }
 
 static const struct drm_mode_config_helper_funcs helpers = {
-	.atomic_commit_tail = v20_tail,
+	.atomic_commit_tail = a133_tail,
 };
 
 static const struct drm_mode_config_funcs config_funcs = {
 	.fb_create = drm_gem_fb_create,
-	.atomic_check = v20_check,
+	.atomic_check = a133_check,
 	.atomic_commit = drm_atomic_helper_commit,
 };
 
-static int v20_modes(struct drm_connector *connector)
+static int a133_modes(struct drm_connector *connector)
 {
-	struct v20_kms *v = container_of(connector, struct v20_kms, connector);
+	struct a133_kms *v = container_of(connector, struct a133_kms, connector);
 
 	return drm_connector_helper_get_modes_fixed(connector, &v->mode);
 }
 
 static const struct drm_connector_helper_funcs connector_helpers = {
-	.get_modes = v20_modes,
+	.get_modes = a133_modes,
 };
 
 static const struct drm_connector_funcs connector_funcs = {
@@ -400,35 +400,35 @@ static const struct drm_connector_funcs connector_funcs = {
 	.atomic_destroy_state = drm_atomic_helper_connector_destroy_state,
 };
 
-DEFINE_DRM_GEM_DMA_FOPS(v20_fops);
+DEFINE_DRM_GEM_DMA_FOPS(a133_fops);
 
-static const struct drm_driver v20_driver = {
+static const struct drm_driver a133_driver = {
 	.driver_features = DRIVER_GEM | DRIVER_MODESET | DRIVER_ATOMIC,
-	.fops = &v20_fops,
+	.fops = &a133_fops,
 	DRM_GEM_DMA_DRIVER_OPS,
-	.name = "v20-kms",
+	.name = "a133-kms",
 	.desc = "A133 disp2 fixed-mode KMS",
 	.date = "20261226",
 	.major = 1,
 };
 
-int v20_kms_init(struct device *dev)
+int a133_kms_init(struct device *dev)
 {
 	static const u32 formats[] = { DRM_FORMAT_XRGB8888 };
 	struct drm_device *drm;
-	struct v20_kms *v;
+	struct a133_kms *v;
 	int ret;
 
 	/* Use the actual display DMA/IOMMU domain, not the GPU's device. */
-	v = devm_drm_dev_alloc(dev, &v20_driver, struct v20_kms, drm);
+	v = devm_drm_dev_alloc(dev, &a133_driver, struct a133_kms, drm);
 	if (IS_ERR(v))
 		return PTR_ERR(v);
 	ret = a133_mode_init(v, dev);
 	if (ret)
 		return ret;
 
-#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
-	v->fb0 = v20_fb_base();
+#ifndef CONFIG_AW_DISP2_A133_KMS_ONLY
+	v->fb0 = a133_fb_base();
 	if (!v->fb0)
 		return -ENODEV;
 #endif
@@ -476,17 +476,17 @@ int v20_kms_init(struct device *dev)
 	return 0;
 }
 
-int v20_kms_suspend(void)
+int a133_kms_suspend(void)
 {
 	return display ? drm_mode_config_helper_suspend(&display->drm) : 0;
 }
 
-int v20_kms_resume(void)
+int a133_kms_resume(void)
 {
 	return display ? drm_mode_config_helper_resume(&display->drm) : 0;
 }
 
-void v20_kms_exit(void)
+void a133_kms_exit(void)
 {
 	unsigned long flags;
 
@@ -501,7 +501,7 @@ void v20_kms_exit(void)
 }
 
 /* Even on a failed restore, disp_shutdown has now stopped the output. */
-void v20_kms_release(void)
+void a133_kms_release(void)
 {
 	if (!display)
 		return;

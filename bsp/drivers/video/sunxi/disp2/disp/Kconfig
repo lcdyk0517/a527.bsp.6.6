@@ -29,7 +29,7 @@ config AW_DISP2_OFFLINE_MODE
 	help
 		Select it to enable this feature.
 
-config AW_DISP2_V20_KMS
+config AW_DISP2_A133_KMS
 	bool "Fixed-mode A133 disp2 KMS output" if FB
 	default y if !FB
 	depends on AW_DISP2=y && ARCH_SUN50IW10 && DRM=y
@@ -41,10 +41,10 @@ config AW_DISP2_V20_KMS
 	  With fbdev enabled the dual-output experiment is V20 only. Stop
 	  other users of /dev/disp before using the KMS device.
 
-config AW_DISP2_V20_KMS_ONLY
+config AW_DISP2_A133_KMS_ONLY
 	bool "Dedicated A133 KMS output without fb0" if FB
 	default y if !FB
-	depends on AW_DISP2_V20_KMS=y
+	depends on AW_DISP2_A133_KMS=y
 	help
 	  Omit disp2's framebuffer allocation and registration. The KMS
 	  driver owns scanout and blanks all layers on disable. Supports
@@ -52,7 +52,7 @@ config AW_DISP2_V20_KMS_ONLY
 
 config AW_DISP2_TSP_KMS_ROTATE
 	bool "TrimUI Smart Pro G2D rotation for KMS"
-	depends on AW_DISP2_V20_KMS_ONLY && AW_G2D=y && G2D_LEGACY
+	depends on AW_DISP2_A133_KMS_ONLY && AW_G2D=y && G2D_LEGACY
 	default y
 	help
 	  Keep 1280x720 logical scanout on the Smart Pro's portrait panel.

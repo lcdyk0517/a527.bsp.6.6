@@ -19,7 +19,7 @@
 #include "disp_display.h"
 #include "disp_rtwb.h"
 #include "../disp_trace.h"
-#include "../v20_kms.h"
+#include "../a133_kms.h"
 
 struct disp_dev_t gdisp;
 extern struct disp_drv_info g_disp_drv;
@@ -238,7 +238,7 @@ s32 disp_device_attached_and_enable(int disp_mgr, int disp_dev,
 			if (config->type == DISP_OUTPUT_TYPE_LCD)
 				disp_delay_ms(1000);
 
-#ifndef CONFIG_AW_DISP2_V20_KMS_ONLY
+#ifndef CONFIG_AW_DISP2_A133_KMS_ONLY
 			platform_fb_adjust_output_size(mgr->disp, config->type, config->mode);
 #endif
 			ret = mgr->device->enable(mgr->device);
@@ -868,14 +868,14 @@ s32 bsp_disp_get_health_info(u32 disp, struct disp_health_info *info)
 }
 #endif
 
-#ifdef CONFIG_AW_DISP2_V20_KMS
+#ifdef CONFIG_AW_DISP2_A133_KMS
 /*
  * Once scanout is active only the base address changes. Push disp2's
  * shadow registers before the next vblank, then request a double-buffer
  * load. Leave busy frames for the normal IRQ path. This does not advance
  * the compositor timeline or signal a DRM event.
  */
-void v20_kms_stage(void)
+void a133_kms_stage(void)
 {
 	struct disp_screen_t *screen = &gdisp.screen[0];
 	unsigned long flags;
@@ -895,10 +895,10 @@ void sync_event_proc(u32 disp, bool timeout)
 	int ret;
 	unsigned long flags;
 
-#ifdef CONFIG_AW_DISP2_V20_KMS
+#ifdef CONFIG_AW_DISP2_A133_KMS
 	/* Sample the preceding register load before disp_sync_all arms another. */
 	if (!disp && !timeout)
-		v20_kms_vblank();
+		a133_kms_vblank();
 #endif
 	gdisp.screen[disp].health_info.irq_cnt++;
 
