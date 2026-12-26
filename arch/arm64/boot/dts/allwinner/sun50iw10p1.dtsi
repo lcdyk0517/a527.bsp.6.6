@@ -511,16 +511,11 @@
 		clock-names = "dram";
 	};
 
-	dram_opp_table: opp_table {
-		compatible = "operating-points-v2";
-	};
-
 	sunxi-dmcfreq {
 		compatible = "allwinner,sunxi-dmc";
 		devfreq-events = <&dfi>;
 		clocks = <&ddr_clk>;
 		clock-names = "dram";
-		operating-points-v2 = <&dram_opp_table>;
 		upthreshold = <25>;
 		downdifferential = <10>;
 		input-boost-enable = <1>;

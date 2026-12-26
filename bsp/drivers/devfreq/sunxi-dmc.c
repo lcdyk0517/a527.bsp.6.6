@@ -38,6 +38,7 @@
 struct sunxi_dmcfreq {
 	struct device *dev;
 	struct devfreq *devfreq;
+	struct devfreq_dev_profile profile;
 	struct devfreq_simple_ondemand_data ondemand_data;
 	struct clk *dmc_clk;
 	struct devfreq_event_dev *edev;
@@ -172,8 +173,11 @@ static void sunxi_dmcfreq_boost_init(struct sunxi_dmcfreq *dmcfreq)
 	dmcfreq->input_handler.disconnect = sunxi_dmcfreq_input_disconnect;
 	dmcfreq->input_handler.name = "dmcfreq";
 	dmcfreq->input_handler.id_table = sunxi_dmcfreq_input_ids;
-	if (input_register_handler(&dmcfreq->input_handler))
+	if (input_register_handler(&dmcfreq->input_handler)) {
 		sunxi_err(dmcfreq->dev, "failed to register input handler\n");
+		destroy_workqueue(dmcfreq->boost_workqueue);
+		dmcfreq->boost_workqueue = NULL;
+	}
 }
 
 static int sunxi_dmc_target(struct device *dev,
@@ -199,7 +203,8 @@ static int sunxi_dmc_target(struct device *dev,
 		target_rate = dev_pm_opp_get_freq(opp);
 	}
 
-	//target_rate = dev_pm_opp_get_freq(opp);
+	dev_pm_opp_put(opp);
+	*freq = target_rate;
 	dmcfreq->rate = clk_get_rate(dmcfreq->dmc_clk);
 
 	if (dmcfreq->rate == target_rate)
@@ -263,26 +268,47 @@ static int sunxi_dmcfreq_get_cur_freq(struct device *dev, unsigned long *freq)
 	return 0;
 }
 
-static void sunxi_adjust_freq(struct device *dev, unsigned long freq, unsigned int dram_div)
+static void sunxi_dmc_remove_opps(void *data)
 {
-	unsigned long freq0 = (freq << 2) / (((dram_div >> 24) & 0x1f) + 1);
-	unsigned long freq1 = (freq << 2) / (((dram_div >> 16) & 0x1f) + 1);
-	unsigned long freq2 = (freq << 2) / (((dram_div >> 8) & 0x1f) + 1);
-	unsigned long freq3 = (freq << 2) / ((dram_div & 0x1f) + 1);
-
-	dev_pm_opp_of_remove_table(dev);
-	dev_pm_opp_add(dev, freq0, 0);
-	dev_pm_opp_add(dev, freq1, 0);
-	dev_pm_opp_add(dev, freq2, 0);
-	dev_pm_opp_add(dev, freq3, 0);
+	dev_pm_opp_remove_all_dynamic(data);
 }
 
-static struct devfreq_dev_profile sunxi_dmcfreq_profile = {
-	.polling_ms     = 100,
-	.target         = sunxi_dmc_target,
-	.get_dev_status = sunxi_get_dev_status,
-	.get_cur_freq   = sunxi_dmcfreq_get_cur_freq,
-};
+/*
+ * The A133 DDR clock rounds up to the next firmware divider. Enumerate
+ * that exact set without changing the clock. Reject incomplete tables and
+ * rates above the boot frequency before devfreq can request a transition.
+ */
+static int sunxi_dmc_add_opps(struct sunxi_dmcfreq *dmc, u32 dram_div)
+{
+	unsigned int count = (dram_div & 0x1f) == 3 ? 4 : 8;
+	unsigned long prev = 0;
+	unsigned int i;
+	int ret;
+
+	ret = devm_add_action_or_reset(dmc->dev, sunxi_dmc_remove_opps, dmc->dev);
+	if (ret)
+		return ret;
+
+	for (i = 0; i < count; i++) {
+		long rate = clk_round_rate(dmc->dmc_clk, prev + 1);
+
+		if (rate < 0)
+			return rate;
+		if (rate <= prev || rate > dmc->rate)
+			return -EINVAL;
+		ret = dev_pm_opp_add(dmc->dev, rate, 0);
+		if (ret)
+			return ret;
+		prev = rate;
+	}
+
+	return prev == dmc->rate ? 0 : -EINVAL;
+}
+
+static void sunxi_dmc_disable_event(void *data)
+{
+	devfreq_event_disable_edev(data);
+}
 
 static const struct of_device_id sunxi_dmcfreq_match[] = {
 	{ .compatible = "allwinner,sunxi-dmc" },
@@ -307,26 +333,14 @@ static int sunxi_dmcfreq_probe(struct platform_device *pdev)
 	}
 
 	rc = of_property_read_u32(dram_np, "dram_para[30]", &tpr13);
-	if (rc) {
+	if (rc)
 		rc = of_property_read_u32(dram_np, "dram_para30", &tpr13);
-		if (rc) {
-			sunxi_err(&pdev->dev, "failed to find dram_div\n");
-			return -ENODEV;
-		}
-	}
-	if ((tpr13 & DEVFREQ_EN) == 0) {
-		sunxi_info(&pdev->dev, "disable devfreq\n");
-		return -ENODEV;
-	}
-
-	rc = of_property_read_u32(dram_np, "dram_para[24]", &dram_div);
-	if (rc) {
-		rc = of_property_read_u32(dram_np, "dram_para24", &dram_div);
-		if (rc) {
-			sunxi_err(&pdev->dev, "failed to find dram_div\n");
-			return -ENODEV;
-		}
-	}
+	if (of_property_read_u32(dram_np, "dram_para[24]", &dram_div) &&
+	    of_property_read_u32(dram_np, "dram_para24", &dram_div))
+		dram_div = 0;
+	of_node_put(dram_np);
+	if (rc)
+		return dev_err_probe(dev, rc, "missing DRAM tpr13\n");
 
 	dmcfreq = devm_kzalloc(dev, sizeof(*dmcfreq), GFP_KERNEL);
 	if (!dmcfreq)
@@ -334,55 +348,53 @@ static int sunxi_dmcfreq_probe(struct platform_device *pdev)
 
 	mutex_init(&dmcfreq->lock);
 
+	dmcfreq->dev = dev;
 	dmcfreq->dmc_clk = devm_clk_get(dev, "dram");
-	if (IS_ERR(dmcfreq->dmc_clk)) {
-		sunxi_err(&pdev->dev, "devm_clk_get error!\n");
-		return PTR_ERR(dmcfreq->dmc_clk);
+	if (IS_ERR(dmcfreq->dmc_clk))
+		return dev_err_probe(dev, PTR_ERR(dmcfreq->dmc_clk), "missing DRAM clock\n");
+
+	dmcfreq->rate = clk_get_rate(dmcfreq->dmc_clk);
+	if (!(tpr13 & DEVFREQ_EN) || !dram_div) {
+		sunxi_info(dev, "DRAM fixed at %lu Hz (firmware DFS %s, dividers %#x)\n",
+			   dmcfreq->rate, tpr13 & DEVFREQ_EN ? "on" : "off", dram_div);
+		return -ENODEV;
 	}
 
 	dmcfreq->edev = devfreq_event_get_edev_by_phandle(dev, "devfreq-events", 0);
-	if (IS_ERR(dmcfreq->edev)) {
-		sunxi_err(&pdev->dev, "event get phandle error!\n");
-		return -EPROBE_DEFER;
-	}
+	if (IS_ERR(dmcfreq->edev))
+		return dev_err_probe(dev, -EPROBE_DEFER, "waiting for DFI counter\n");
 
-	/*
-	 * We add a devfreq driver to our parent since it has a device tree node
-	 * with operating points.
-	 */
-	rc = dev_pm_opp_of_add_table(dev);
-	if (rc < 0) {
-		sunxi_err(&pdev->dev, "dev_pm_opp_of_add_table error!\n");
-		goto err_opp;
-	}
+	rc = sunxi_dmc_add_opps(dmcfreq, dram_div);
+	if (rc)
+		return dev_err_probe(dev, rc, "invalid DRAM divider table %#x\n", dram_div);
 
 	of_property_read_u32(np, "upthreshold",
 			     &dmcfreq->ondemand_data.upthreshold);
 	of_property_read_u32(np, "downdifferential",
 			     &dmcfreq->ondemand_data.downdifferential);
 
-	dmcfreq->rate = clk_get_rate(dmcfreq->dmc_clk);
-	sunxi_adjust_freq(dev, dmcfreq->rate, dram_div);
-	dmcfreq->dev = dev;
-	platform_set_drvdata(pdev, dmcfreq);
-
-	/* Add devfreq device to monitor */
-	dmcfreq->devfreq = devm_devfreq_add_device(dev,
-						   &sunxi_dmcfreq_profile,
-						   "performance",
-						   &(dmcfreq->ondemand_data));
-	if (IS_ERR(dmcfreq->devfreq)) {
-		sunxi_err(&pdev->dev, "devm_devfreq_add_device error!\n");
-		rc = PTR_ERR(dmcfreq->devfreq);
-		goto err;
-	}
-	devm_devfreq_register_opp_notifier(dev, dmcfreq->devfreq);
-
 	rc = devfreq_event_enable_edev(dmcfreq->edev);
-	if (rc < 0) {
-		sunxi_err(&pdev->dev, "devfreq_event_enable_edev error!\n");
-		goto err;
-	}
+	if (rc)
+		return dev_err_probe(dev, rc, "cannot enable DFI counter\n");
+	rc = devm_add_action_or_reset(dev, sunxi_dmc_disable_event, dmcfreq->edev);
+	if (rc)
+		return rc;
+
+	platform_set_drvdata(pdev, dmcfreq);
+	dmcfreq->profile.initial_freq = dmcfreq->rate;
+	dmcfreq->profile.polling_ms = 100;
+	dmcfreq->profile.target = sunxi_dmc_target;
+	dmcfreq->profile.get_dev_status = sunxi_get_dev_status;
+	dmcfreq->profile.get_cur_freq = sunxi_dmcfreq_get_cur_freq;
+	dmcfreq->devfreq = devm_devfreq_add_device(dev, &dmcfreq->profile,
+						  DEVFREQ_GOV_PERFORMANCE,
+						  &dmcfreq->ondemand_data);
+	if (IS_ERR(dmcfreq->devfreq))
+		return dev_err_probe(dev, PTR_ERR(dmcfreq->devfreq),
+				     "cannot register DMC devfreq\n");
+	rc = devm_devfreq_register_opp_notifier(dev, dmcfreq->devfreq);
+	if (rc)
+		return rc;
 
 	/* input boost init */
 	rc = of_property_read_u32(np, "input-boost-enable",
@@ -403,32 +415,19 @@ static int sunxi_dmcfreq_probe(struct platform_device *pdev)
 	if (dmcfreq->input_boost_enable) {
 		sunxi_dmcfreq_boost_init(dmcfreq);
 	}
-	/* input boost init end*/
 
 	return 0;
-
-err:
-	dev_pm_opp_of_remove_table(dev);
-err_opp:
-	devfreq_event_disable_edev(dmcfreq->edev);
-	return rc;
 }
 
 static int sunxi_dmcfreq_remove(struct platform_device *pdev)
 {
-	struct device *dev = &pdev->dev;
 	struct sunxi_dmcfreq *dmcfreq = platform_get_drvdata(pdev);
 
-	if (dmcfreq == NULL)
-		return 0;
-
-	if (dmcfreq->input_boost_enable) {
-		del_timer(&dmcfreq->boost_timer);
+	if (dmcfreq->boost_workqueue) {
+		input_unregister_handler(&dmcfreq->input_handler);
 		destroy_workqueue(dmcfreq->boost_workqueue);
+		timer_shutdown_sync(&dmcfreq->boost_timer);
 	}
-
-	dev_pm_opp_of_remove_table(dev);
-	devfreq_event_disable_edev(dmcfreq->edev);
 	return 0;
 }
 
