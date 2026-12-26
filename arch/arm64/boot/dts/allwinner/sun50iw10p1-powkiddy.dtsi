@@ -144,10 +144,11 @@
 
 	/* v0.15: 6.6 fb_top.c reads framebuffer boot parameters as DT
 	 * properties on the disp node (fb_num/fb_format/fbN_map/fbN_width/
-	 * fbN_height). 640x480 RGB888 on display0, UI channel 1, layer 0.
+	 * fbN_height). 640x480 XRGB8888 on display0, UI channel 1, layer 0.
 	 */
 	fb_num = <1>;
-	fb_format = <0>;
+	/* The sole scanout layer is opaque. Games can leave alpha at zero. */
+	fb_format = <4>; /* DISP_FORMAT_XRGB_8888 */
 	/* v0.21: quiet FB debug logs (they print via KERN_ERR when fb_debug=1) */
 	fb_debug = <0>;
 	fb0_map = <0 1 0 16>;

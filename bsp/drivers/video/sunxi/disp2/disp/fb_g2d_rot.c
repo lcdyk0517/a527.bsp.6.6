@@ -157,6 +157,9 @@ static inline g2d_fmt_enh disp_format_to_g2d_format(enum disp_pixel_format forma
 	case DISP_FORMAT_ARGB_8888:
 		out_format = G2D_FORMAT_ARGB8888;
 		break;
+	case DISP_FORMAT_XRGB_8888:
+		out_format = G2D_FORMAT_XRGB8888;
+		break;
 	case DISP_FORMAT_ABGR_8888:
 		out_format = G2D_FORMAT_ABGR8888;
 		break;
