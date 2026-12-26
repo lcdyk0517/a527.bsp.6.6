@@ -14,7 +14,9 @@
 #include "fb_platform.h"
 #include "de/disp_manager.h"
 #include "fb_g2d_rot.h"
+#include <linux/libfdt.h>
 #include <linux/memblock.h>
+#include <linux/of_fdt.h>
 
 int platform_format_get_bpp(enum disp_pixel_format format);
 struct disp_dma_mem {
@@ -84,6 +86,43 @@ int platform_swap_rb_order(struct fb_info *info, bool swap)
 	return ret;
 }
 
+/*
+ * A boot_fbN address alone is not a reservation. In particular, booti can
+ * replace U-Boot's FDT after the splash was drawn. The pages can then be
+ * in use by another early allocator (e.g. SWIOTLB), even if PageReserved
+ * is set. Only reclaim an exact /memreserve/ from the FDT Linux booted with.
+ */
+#if !defined(MODULE) && defined(CONFIG_OF_EARLY_FLATTREE)
+static bool fb_logo_reserved(const struct logo_info_fb *fb)
+{
+	unsigned long size, offset;
+	u64 base, len;
+	int i, count;
+
+	if (!initial_boot_params || !fb->phy_addr || !PAGE_ALIGNED(fb->phy_addr) ||
+	    check_mul_overflow(fb->stride, fb->height, &size) ||
+	    !size || size > INT_MAX || fb->phy_addr > PHYS_ADDR_MAX - PAGE_ALIGN(size))
+		return false;
+
+	count = fdt_num_mem_rsv(initial_boot_params);
+	for (i = 0; i < count; i++) {
+		if (fdt_get_mem_rsv(initial_boot_params, i, &base, &len))
+			return false;
+		if (base != fb->phy_addr || len != size)
+			continue;
+
+		for (offset = 0; offset < size; offset += PAGE_SIZE) {
+			unsigned long pfn = PHYS_PFN(base + offset);
+
+			if (!pfn_valid(pfn) || !PageReserved(pfn_to_page(pfn)))
+				return false;
+		}
+		return true;
+	}
+	return false;
+}
+#endif
+
 static void fb_free_reserve_mem(struct work_struct *work)
 {
 	int ret;
@@ -97,7 +136,7 @@ static void fb_free_reserve_mem(struct work_struct *work)
 
 	for (i = 0; i < hw_private.num_screens; i++) {
 		if (!hw_private.fb_share.smooth_display[i])
-			break;
+			continue;
 		hw_id = hw_private.fb_share.smooth_display_hw_id[i];
 		mgr = disp_get_layer_manager(hw_id);
 		fb_stride = hw_private.fb_share.logo[i].logo_fb.stride;
@@ -119,7 +158,11 @@ static void fb_free_reserve_mem(struct work_struct *work)
 			/*         DE_WARN(" wait for sync timeout\n"); */
 		} while (ret <= 0);
 
-		/* FIXME free logo file reserve */
+#if !defined(MODULE) && defined(CONFIG_OF_EARLY_FLATTREE)
+		if (!fb_logo_reserved(&hw_private.fb_share.logo[i].logo_fb))
+			continue;
+#endif
+
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0) && !defined(MODULE)
 		memblock_free(__va(phy_addr), fb_stride * fb_height);
 #elif LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0)
@@ -859,6 +902,17 @@ int platform_fb_init(struct fb_info_share *fb_init)
 	memcpy(&hw_private.fb_share, fb_init, sizeof(*fb_init));
 
 	hw_private.num_screens = bsp_disp_feat_get_num_screens();
+#if !defined(MODULE) && defined(CONFIG_OF_EARLY_FLATTREE)
+	for (i = 0; i < hw_private.num_screens; i++) {
+		const struct logo_info_fb *fb = &hw_private.fb_share.logo[i].logo_fb;
+
+		if (hw_private.fb_share.smooth_display[i] && !fb_logo_reserved(fb)) {
+			sunxi_warn(NULL, "ignoring unreserved boot_fb%d at 0x%llx (stride %lu, height %lu)\n",
+				   i, fb->phy_addr, fb->stride, fb->height);
+			hw_private.fb_share.smooth_display[i] = false;
+		}
+	}
+#endif
 	hw_private.fb_wait = kzalloc(sizeof(*hw_private.fb_wait) * hw_private.num_screens, GFP_KERNEL);
 	hw_private.fbs = kzalloc(sizeof(*hw_private.fbs)* fb_init->fb_num, GFP_KERNEL);
 	for (i = 0; i < hw_private.num_screens; i++)
