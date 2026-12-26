@@ -101,3 +101,8 @@
 &lcd0 {
 	lcd_pwm_name = "backlight";
 };
+
+/* Restore the AXP2202 bus in resume_noirq before the wake IRQ is unmasked. */
+&twi6 {
+	no_suspend = <1>;
+};
