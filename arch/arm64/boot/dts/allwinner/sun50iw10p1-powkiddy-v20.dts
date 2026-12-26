@@ -40,6 +40,13 @@
 	>;
 };
 
+/* U-Boot holds the DMA controller in reset on handoff. The v103
+ * variant releases RST_BUS_DMA without pulsing the shared reset.
+ */
+&dma {
+	compatible = "allwinner,dma-v103";
+};
+
 &keyboard {
 	key_cnt = <2>;
 	key0 = <720 115>;
