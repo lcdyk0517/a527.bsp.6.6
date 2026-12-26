@@ -1084,8 +1084,16 @@ static int sunxi_ehci_hcd_resume(struct device *dev)
 }
 
 static const struct dev_pm_ops  aw_ehci_pmops = {
+#if IS_ENABLED(CONFIG_ARCH_SUN50IW10)
+	/* USB0 also uses the USB1 PHY. Keep both hosts powered until all
+	 * USB devices have finished their suspend and disconnect callbacks.
+	 */
+	.suspend_late	= sunxi_ehci_hcd_suspend,
+	.resume_early	= sunxi_ehci_hcd_resume,
+#else
 	.suspend	= sunxi_ehci_hcd_suspend,
 	.resume		= sunxi_ehci_hcd_resume,
+#endif
 };
 
 #define SUNXI_EHCI_PMOPS	(&aw_ehci_pmops)

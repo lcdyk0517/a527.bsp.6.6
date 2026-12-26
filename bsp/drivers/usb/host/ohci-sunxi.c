@@ -719,8 +719,16 @@ static int sunxi_ohci_hcd_resume(struct device *dev)
 }
 
 static const struct dev_pm_ops sunxi_ohci_pmops = {
+#if IS_ENABLED(CONFIG_ARCH_SUN50IW10)
+	/* Match EHCI's late suspend so OHCI cannot gate the common PHY
+	 * while a high-speed device is still being reset on disconnect.
+	 */
+	.suspend_late	= sunxi_ohci_hcd_suspend,
+	.resume_early	= sunxi_ohci_hcd_resume,
+#else
 	.suspend	= sunxi_ohci_hcd_suspend,
 	.resume		= sunxi_ohci_hcd_resume,
+#endif
 };
 
 #define SUNXI_OHCI_PMOPS (&sunxi_ohci_pmops)
