@@ -11,25 +11,6 @@
 	};
 };
 
-&{/soc@2900000/sid@3006000} {
-	nvmem-layout {
-		compatible = "fixed-layout";
-		#address-cells = <1>;
-		#size-cells = <1>;
-		v20_speed: speed@0 { reg = <0 2>; };
-		v20_bin: bin@1c { reg = <0x1c 2>; };
-	};
-};
-
-&cpu0 {
-	cpu-supply = <&reg_dcdc1>;
-};
-
-/* Select the stock OPPs allowed by the SoC speed grade. */
-&cpu_opp_table {
-	nvmem-cells = <&v20_speed>, <&v20_bin>;
-};
-
 &keyboard {
 	key_cnt = <2>;
 	key0 = <720 115>;

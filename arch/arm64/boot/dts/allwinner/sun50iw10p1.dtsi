@@ -750,12 +750,18 @@
 			#address-cells = <1>;
 			#size-cells = <1>;
 
-			speedbin_efuse: speed@00 {
-				reg = <0x0 2>;
-			};
+			nvmem-layout {
+				compatible = "fixed-layout";
+				#address-cells = <1>;
+				#size-cells = <1>;
 
-			cpubin_efuse: calib@1c {
-				reg = <0x1c 2>;
+				speedbin_efuse: speed@0 {
+					reg = <0x0 2>;
+				};
+
+				cpubin_efuse: calib@1c {
+					reg = <0x1c 2>;
+				};
 			};
 
 			/* some guys has nothing to do with nvmem */

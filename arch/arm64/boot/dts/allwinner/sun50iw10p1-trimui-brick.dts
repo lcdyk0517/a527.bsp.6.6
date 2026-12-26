@@ -4,7 +4,7 @@
 
 / {
 	model = "TrimUI Brick";
-	compatible = "trimui,brick", "allwinner,sun50iw10p1";
+	compatible = "trimui,brick", "allwinner,sun50iw10p1", "arm,sun50iw10p1";
 	trimui_battery: axp2202-parameter {
 		select = "battery-model";
 		battery-model {

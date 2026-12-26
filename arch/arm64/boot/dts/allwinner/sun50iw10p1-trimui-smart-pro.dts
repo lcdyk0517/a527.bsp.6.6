@@ -4,7 +4,7 @@
 
 / {
 	model = "TrimUI Smart Pro";
-	compatible = "trimui,smart-pro", "allwinner,sun50iw10p1";
+	compatible = "trimui,smart-pro", "allwinner,sun50iw10p1", "arm,sun50iw10p1";
 
 	pad: joypad {
 		compatible = "darsos-joypad";

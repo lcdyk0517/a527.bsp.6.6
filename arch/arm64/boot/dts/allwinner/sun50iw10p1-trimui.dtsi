@@ -129,11 +129,54 @@
 	lcd_bl_100_percent = <100>;
 };
 
-/* AXP2202 PMIC on s_twi0 (twi6) at 0x34; NMI input 0 is active low. */
+&cpu0 {
+	cpu-supply = <&reg_tcs0>;
+};
+
+&cpu_target {
+	temperature = <80000>;
+};
+
+/* The stock c0 bin has a 2 GHz point at 1.25 V. The CPU PLL uses
+ * whole multiples of 24 MHz, so expose its actual 83x rate.
+ */
+&cpu_opp_table {
+	opp@1992000000 {
+		opp-hz = /bits/ 64 <1992000000>;
+		clock-latency-ns = <244144>;
+		opp-microvolt-c0 = <1250000 1250000 1257500>;
+		opp-supported-hw = <0x8>;
+	};
+};
+
+/* AXP2202 and the external CPU buck share the always-on I2C bus. */
 &twi6 {
 	pinctrl-1 = <&s_twi0_pins_b>;
 	status = "okay";
 	clock-frequency = <200000>;
+	no_suspend = <1>;
+
+	tcs@41 {
+		compatible = "ext,tcs4838";
+		reg = <0x41>;
+		tcs4838_delay = <0>;
+
+		regulators {
+			reg_tcs0: dcdc0 {
+				regulator-name = "tcs4838-dcdc0";
+				regulator-min-microvolt = <712500>;
+				regulator-max-microvolt = <1500000>;
+				regulator-always-on;
+				regulator-boot-on;
+			};
+
+			dcdc1 {
+				regulator-name = "tcs4838-dcdc1";
+				regulator-min-microvolt = <712500>;
+				regulator-max-microvolt = <1500000>;
+			};
+		};
+	};
 
 	pmu@34 {
 		compatible = "x-powers,axp2202";

@@ -42,6 +42,10 @@
 	no-mmc;
 };
 
+&cpu0 {
+	cpu-supply = <&reg_dcdc1>;
+};
+
 /* USB0 is a host port: the RTL8821CU Wi-Fi dongle goes there. The bring-up
  * had it as a device port (ADB), with the host controllers off so that they
  * do not claim the shared OTG PHY; in host-only mode the device controller is
