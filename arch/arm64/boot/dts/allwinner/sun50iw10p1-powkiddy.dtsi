@@ -46,17 +46,6 @@
 	cpu-supply = <&reg_dcdc1>;
 };
 
-/* c0 only. Keep the stock 1.8 GHz limit until userspace enables boost. */
-&cpu_opp_table {
-	opp@1992000000 {
-		opp-hz = /bits/ 64 <1992000000>;
-		clock-latency-ns = <244144>;
-		opp-microvolt-c0 = <1200000>;
-		opp-supported-hw = <0x8>;
-		turbo-mode;
-	};
-};
-
 /* USB0 is a host port: the RTL8821CU Wi-Fi dongle goes there. The bring-up
  * had it as a device port (ADB), with the host controllers off so that they
  * do not claim the shared OTG PHY; in host-only mode the device controller is
