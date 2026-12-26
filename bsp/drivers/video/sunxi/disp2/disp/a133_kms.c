@@ -37,6 +37,8 @@ struct a133_kms {
 	bool fault;
 	/* irq_lock serializes arming, sampling and teardown. */
 	bool pending;
+	/* Only on-time disp2 callbacks reach a133_kms_vblank(). */
+	unsigned int callbacks, vblanks, readbacks;
 	struct drm_pending_vblank_event *event;
 	u32 target;
 #ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
@@ -146,10 +148,14 @@ void a133_kms_vblank(void)
 	if (!v)
 		goto out;
 
-	if (!drm_crtc_handle_vblank(&v->pipe.crtc))
+	if (v->pending)
+		v->callbacks++;
+	if (!drm_crtc_handle_vblank(&v->pipe.crtc) || !v->pending)
 		goto out;
-	if (!v->pending || !de_rtmx_a133_readback(&addr))
+	v->vblanks++;
+	if (!de_rtmx_a133_readback(&addr))
 		goto out;
+	v->readbacks++;
 
 #ifdef CONFIG_AW_DISP2_A133_KMS_ONLY
 	/* A zero target requires the VI1 enable bit to have cleared. */
@@ -185,7 +191,7 @@ out:
 }
 
 static int a133_present(struct a133_kms *v, struct drm_framebuffer *fb,
-		       struct drm_pending_vblank_event *event)
+		       struct drm_pending_vblank_event *event, bool *timed_out)
 {
 	unsigned long flags;
 	u32 addr = fb_addr(fb);
@@ -225,6 +231,9 @@ static int a133_present(struct a133_kms *v, struct drm_framebuffer *fb,
 	v->boot_seen = false;
 #endif
 	v->event = event;
+	v->callbacks = 0;
+	v->vblanks = 0;
+	v->readbacks = 0;
 	v->pending = true;
 	spin_unlock_irqrestore(&irq_lock, flags);
 
@@ -234,6 +243,7 @@ static int a133_present(struct a133_kms *v, struct drm_framebuffer *fb,
 		if (v->pending) {
 			v->pending = false;
 			v->event = NULL;
+			*timed_out = true;
 			ret = -ETIMEDOUT;
 		}
 		spin_unlock_irqrestore(&irq_lock, flags);
@@ -245,12 +255,23 @@ static void a133_commit(struct a133_kms *v, struct drm_framebuffer *fb)
 {
 	struct drm_crtc *crtc = &v->pipe.crtc;
 	struct drm_pending_vblank_event *event = crtc->state->event;
+	bool timed_out = false;
 	int err;
 
 	crtc->state->event = NULL;
-	err = a133_present(v, fb, event);
+	err = a133_present(v, fb, event, &timed_out);
 	if (err) {
-		drm_err(&v->drm, "unconfirmed disp2 scanout (%d), retaining buffers\n", err);
+		/* A pre-arm error (including a G2D timeout) has no valid samples.
+		 * Once pending is cleared the counters stay frozen until the next
+		 * serialized commit. Keep logging outside irq_lock.
+		 */
+		if (timed_out)
+			drm_err(&v->drm,
+				"unconfirmed disp2 scanout (%d), retaining buffers: %s callbacks=%u vblanks=%u readbacks=%u\n",
+				err, !fb ? "disable" : v->front ? "flip" : "enable",
+				v->callbacks, v->vblanks, v->readbacks);
+		else
+			drm_err(&v->drm, "disp2 submission failed (%d), retaining buffers\n", err);
 		if (!READ_ONCE(v->fault))
 			drm_framebuffer_assign(&v->failed, fb);
 		WRITE_ONCE(v->fault, true);

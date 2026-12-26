@@ -687,7 +687,7 @@ static int pwm_backlight_update_status(struct backlight_device *bl)
 	struct pwm_bl_data *pb = bl_get_data(bl);
 	int brightness = backlight_get_brightness(bl);
 
-	DE_WARN("update backlight brightenss %d\n", brightness);
+	DE_DEBUG("update backlight brightness %d\n", brightness);
 	if (brightness >= 0)
 		pb->disp_dev->set_bright(pb->disp_dev, brightness);
 
