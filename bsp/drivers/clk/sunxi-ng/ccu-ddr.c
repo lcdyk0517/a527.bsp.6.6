@@ -63,10 +63,12 @@ struct sunxi_ddrclk {
 
 #define to_sunxi_ddrclk_hw(_hw) container_of(_hw, struct sunxi_ddrclk, hw)
 
-/* Lab-only V20 firmware protocol. Boot0 still trains its original four
+/* V20/V90S firmware protocol. Boot0 still trains its original four
  * dividers. Indices 4..7 are requests to stage and calibrate a new timing. */
 static bool v20_dfs8;
+/* Keep existing V20 bootargs working. */
 module_param(v20_dfs8, bool, 0444);
+module_param_named(powkiddy_dfs8, v20_dfs8, bool, 0444);
 static const struct {
 	unsigned long hz;
 	unsigned int id;
@@ -348,13 +350,12 @@ static int ddr_clock_probe(struct platform_device *pdev)
 	}
 
 	if (v20_dfs8 && ddrclk->powkiddy_ddr3 && ddrclk->dram_div &&
-	    of_machine_is_compatible("powkiddy,v20") &&
 	    clk_get_rate(parent_clk) == 1584000000UL &&
 	    (readl(ddrclk->ccmu_base + 0x800) & 0x0300001f) == 3 &&
 	    readl(ddrclk->ccmu_base + 0x028) == 0xb9003100 &&
 	    readl(ddrclk->ccmu_base + 0x128) == 0xd1303333) {
 		ddrclk->dfs8 = true;
-		dev_info(dev, "V20 experimental DDR3 slot replacement enabled\n");
+		dev_info(dev, "Powkiddy eight-rate DDR3 slot replacement enabled\n");
 	}
 	parent_name = __clk_get_name(parent_clk);
 	if (!parent_name) {

@@ -46,6 +46,17 @@
 	cpu-supply = <&reg_dcdc1>;
 };
 
+/* c0 only. Keep the stock 1.8 GHz limit until userspace enables boost. */
+&cpu_opp_table {
+	opp@1992000000 {
+		opp-hz = /bits/ 64 <1992000000>;
+		clock-latency-ns = <244144>;
+		opp-microvolt-c0 = <1200000>;
+		opp-supported-hw = <0x8>;
+		turbo-mode;
+	};
+};
+
 /* USB0 is a host port: the RTL8821CU Wi-Fi dongle goes there. The bring-up
  * had it as a device port (ADB), with the host controllers off so that they
  * do not claim the shared OTG PHY; in host-only mode the device controller is
@@ -581,18 +592,24 @@
 	};
 };
 
-/* v0.21: GE8300 GPU OPP/DVFS config from 4.9 board.dts */
+/* Two CCU divisors, each with 13/16 through 16/16 internal DFS.
+ * The extra steps above 504 MHz require an explicit devfreq max_freq.
+ */
 &gpu {
 	gpu_idle = <0>;
 	dvfs_status = <1>;
-	pll_rate = <504000>;
 	independent_power = <0>;
+	pll_rate = <576000>;
+	allwinner,initial-max-khz = <504000>;
 	operating-points = <
-		/* KHz    uV */
+		576000 950000
+		540000 950000
 		504000 950000
-		472500 950000
-		441000 950000
+		468000 950000
+		288000 950000
+		270000 950000
 		252000 950000
+		234000 950000
 	>;
 };
 
